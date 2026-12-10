@@ -19,7 +19,11 @@ products, brands, banners and orders in an admin panel.
 **Goal of the current work:** take the codebase from "working demo" to a secure,
 tested, deployable website the business can take real orders on.
 
-## 2. Where we are / next step  (2026-11-26, ~90% done)
+## 2. Where we are / next step  (2026-12-10: LIVE soft launch)
+
+**LIVE:** https://www.nitai.shop on Netlify (project nitai-shop-ixlj, branch production-readiness, APP_ENV=staging, OTP_PROVIDER=console, Razorpay TEST keys). Store status = **Closed** (browse only; customers order by WhatsApp/phone 8170947914). Force HTTPS on, certificate issued, domain removed from Vercel. Admin login code: read from Netlify function logs (`npx netlify-cli logs --source functions --function ___netlify-server-handler --since 10m`).
+**Owner now:** product listing (photos, box prices, competitive prices; hide samples), business address in Settings, Search Console sitemap. **Before reopening orders:** SMS/DLT (due), Razorpay live KYC, then set APP_ENV=production + live keys + OTP provider in Netlify and open the store.
+
 
 **Done:** database migrated + locked down; secure backend; storefront + admin rewired;
 browser E2E tests (28, mobile + desktop) with 2 mobile bugs fixed; policy pages + footer +
@@ -104,6 +108,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started · ⏸ blocked on owner
 | 9 | Approve pushing the branch to GitHub and the production deploy (docs/DEPLOYMENT.md) | Launch | ⏸ |
 
 Try the shop safely any time: `npm run sandbox` → http://localhost:3100 (admin login 9000000001).
+
+2026-12-08: DATABASE_URL switched to the Transaction pooler (region ap-south-1, Mumbai). Added 9 JU/HPM products (4 with ESTIMATED prices: HPM 7 Star, Baadshah, Dollar, Dollar 4G) after a backup.
 
 ## 6. Known issues
 
