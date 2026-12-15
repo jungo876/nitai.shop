@@ -146,9 +146,9 @@ export default function ProductCard({ product, index = 0, eager = false }: Produ
 
         {/* Content */}
         <div className="flex flex-1 flex-col p-3">
-          <h3 className="text-sm font-semibold text-foreground leading-snug line-clamp-2 mb-1 group-hover:text-primary transition-colors">
+          <h2 className="text-sm font-semibold text-foreground leading-snug line-clamp-2 mb-1 group-hover:text-primary transition-colors">
             {product.name}
-          </h3>
+          </h2>
 
           {defaultVariant && (
             <span className="text-[11px] font-medium text-muted mb-1.5">

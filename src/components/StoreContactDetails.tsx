@@ -26,19 +26,19 @@ export function StoreContactDetails({ settings }: { settings?: PublicSettings | 
       {s.support_phone && (
         <div>
           <dt className="text-xs text-muted">Phone</dt>
-          <dd><a href={`tel:+91${s.support_phone}`} className="font-semibold text-primary hover:underline">{formatIndianMobile(s.support_phone)}</a></dd>
+          <dd><a href={`tel:+91${s.support_phone}`} className="-my-2 inline-block py-2 font-semibold text-primary hover:underline">{formatIndianMobile(s.support_phone)}</a></dd>
         </div>
       )}
       {wa && (
         <div>
           <dt className="text-xs text-muted">WhatsApp</dt>
-          <dd><a href={wa} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline">{formatIndianMobile(s.whatsapp_number ?? "")}</a></dd>
+          <dd><a href={wa} target="_blank" rel="noopener noreferrer" className="-my-2 inline-block py-2 font-semibold text-primary hover:underline">{formatIndianMobile(s.whatsapp_number ?? "")}</a></dd>
         </div>
       )}
       {s.support_email && (
         <div>
           <dt className="text-xs text-muted">Email</dt>
-          <dd><a href={`mailto:${s.support_email}`} className="font-semibold text-primary hover:underline break-all">{s.support_email}</a></dd>
+          <dd><a href={`mailto:${s.support_email}`} className="-my-2 inline-block py-2 font-semibold text-primary hover:underline break-all">{s.support_email}</a></dd>
         </div>
       )}
     </dl>

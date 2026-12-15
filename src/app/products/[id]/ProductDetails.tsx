@@ -179,7 +179,7 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
       {/* Sticky Back Nav */}
       <div className="border-b border-card-border bg-card-bg/80 backdrop-blur-md sticky top-0 z-30">
         <div className="mx-auto max-w-3xl px-4 py-3 flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground transition-colors">
+          <Link href="/" className="-my-3 inline-flex items-center gap-1.5 py-3 pr-4 text-sm font-medium text-muted hover:text-foreground transition-colors">
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
             </svg>
@@ -291,7 +291,7 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
         {/* Variant Selector */}
         {hasVariants && variants.length > 1 && (
           <div className="mb-6">
-            <h3 className="text-xs font-semibold text-muted uppercase tracking-wider mb-3">Select Variant</h3>
+            <h2 className="text-xs font-semibold text-muted uppercase tracking-wider mb-3">Select Variant</h2>
             <div className="flex flex-wrap gap-2">
               {variants.map((v, idx) => (
                 <button
@@ -357,7 +357,7 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
         {/* Order Summary / Total */}
         {hasVariants && (
           <div className="rounded-2xl border border-card-border bg-surface p-4 sm:p-6 mb-6">
-            <h3 className="text-xs font-semibold text-muted uppercase tracking-wider mb-4">Order Summary</h3>
+            <h2 className="text-xs font-semibold text-muted uppercase tracking-wider mb-4">Order Summary</h2>
             <div className="space-y-2.5">
               <div className="flex justify-between text-sm">
                 <span className="text-muted">Boxes</span>
@@ -609,9 +609,9 @@ function RecommendedCard({ product, tag }: { product: ProductWithVariants; tag: 
 
       {/* Content */}
       <div className="flex flex-1 flex-col p-2.5">
-        <h4 className="text-xs font-semibold text-foreground leading-snug line-clamp-2 mb-1 group-hover:text-primary transition-colors">
+        <h3 className="text-xs font-semibold text-foreground leading-snug line-clamp-2 mb-1 group-hover:text-primary transition-colors">
           {product.name}
-        </h4>
+        </h3>
 
         {defaultVariant && (
           <span className="text-[10px] text-muted mb-1">{defaultVariant.label}</span>

@@ -144,7 +144,7 @@ export default function HomeClient({ initial }: { initial: HomeData | null }) {
                 <h2 className="text-sm font-bold text-white sm:text-base flex items-center gap-1.5">
                   <span>🔥</span> Top Selling
                 </h2>
-                <Link href="/products" className="text-xs font-semibold text-white hover:text-white transition-colors">
+                <Link href="/products" className="-my-3 -mr-4 px-4 py-3.5 text-xs font-semibold text-white">
                   View All &rarr;
                 </Link>
               </div>
@@ -215,7 +215,7 @@ export default function HomeClient({ initial }: { initial: HomeData | null }) {
               )}
 
               <div className="mt-4 text-center">
-                <Link href="/companies" className="inline-flex items-center gap-1.5 text-sm font-semibold text-white/90 hover:text-white transition-colors">
+                <Link href="/companies" className="-my-3 inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold text-white/90 hover:text-white transition-colors">
                   Explore All <span aria-hidden="true">&rarr;</span>
                 </Link>
               </div>

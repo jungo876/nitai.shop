@@ -16,7 +16,7 @@ export default async function ContactPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
       {settings && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(businessSchema(settings)) }} />}
-      <Link href="/" className="text-sm font-medium text-muted hover:text-foreground">← Home</Link>
+      <Link href="/" className="-my-3 inline-block py-3 pr-4 text-sm font-medium text-muted hover:text-foreground">← Home</Link>
       <h1 className="mt-4 text-2xl sm:text-3xl font-bold text-foreground tracking-tight">Contact us</h1>
       <p className="mt-2 text-sm text-muted">
         For orders, prices, bulk enquiries or help with a delivery, call or message us. Please keep your order number ready.

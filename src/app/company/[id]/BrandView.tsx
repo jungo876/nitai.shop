@@ -14,7 +14,7 @@ export default function BrandView({ company, products }: { company: Company; pro
       {/* Top Nav */}
       <div className="border-b border-card-border bg-card-bg/80 backdrop-blur-md sticky top-0 z-30">
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8 flex items-center">
-          <Link href="/#companies" className="inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-foreground transition-colors">
+          <Link href="/#companies" className="-my-3 py-3 pr-4 inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-foreground transition-colors">
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
             </svg>
