@@ -5,6 +5,17 @@ import { getCompany, listBanners, listCompanies, listProducts } from "./catalog"
 import { log } from "./logger";
 import { getStoreSettings, publicSettings } from "./settings";
 
+/** Next.js stops the whole build when one page takes over 60 seconds, so give up on a silent database well before. */
+const BUILD_LIMIT_MS = 20_000;
+
+function withinBuildLimit<T>(work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The database did not answer during the build.")), BUILD_LIMIT_MS);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
 /**
  * The first screenful of the public pages, so they arrive with the products
  * already in them instead of loading them afterwards. The pages are rebuilt at
@@ -18,7 +29,7 @@ async function load<T>(query: () => Promise<unknown>): Promise<T | null> {
   // build does read it, so the first visitor after a deploy gets a full page.
   if (building && !process.env.NETLIFY) return null;
   try {
-    return JSON.parse(JSON.stringify(await query())) as T;
+    return JSON.parse(JSON.stringify(await (building ? withinBuildLimit(query()) : query()))) as T;
   } catch (err) {
     // Outside the build, let it fail: Next.js keeps showing the last good page.
     if (!building) throw err;

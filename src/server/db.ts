@@ -26,6 +26,9 @@ function create(url: string) {
     // Serverless functions each hold a small pool; the pooler multiplexes them.
     // Vercel / Netlify (AWS Lambda) run many small instances, so keep each pool small.
     max: e.DATABASE_POOL_MAX ?? (process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME ? 3 : 10),
+    // One request at a time per connection: never send a second one before the
+    // pooler has answered the first. A build once hung with several stacked up.
+    max_pipeline: 1,
     idle_timeout: 20,
     connect_timeout: 10,
     ssl,
