@@ -1,8 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { PolicyPage } from "@/components/PolicyPage";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Terms & Conditions — NCK Agro" };
+export const metadata = pageMetadata(
+  "/terms",
+  "Terms & Conditions",
+  "Terms for buying from NCK Agro: who can order, prices, payment, Cash on Delivery, safe use of agrochemicals and our responsibility."
+);
 
 export default function TermsPage() {
   return (

@@ -132,7 +132,7 @@ describe("saving in the admin panel clears the shared copies", () => {
   function expectCleared() {
     expect(revalidateTag).toHaveBeenCalledExactlyOnceWith("catalog", { expire: 0 });
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
-      ["/"], ["/store"], ["/products"], ["/companies"], ["/products/[id]", "page"], ["/company/[id]", "page"],
+      ["/"], ["/store"], ["/products"], ["/companies"], ["/contact"], ["/products/[id]", "page"], ["/company/[id]", "page"],
     ]);
     vi.mocked(revalidateTag).mockClear();
     vi.mocked(revalidatePath).mockClear();

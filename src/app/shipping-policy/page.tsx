@@ -1,7 +1,11 @@
-import type { Metadata } from "next";
 import { PolicyPage } from "@/components/PolicyPage";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Shipping & Delivery Policy — NCK Agro" };
+export const metadata = pageMetadata(
+  "/shipping-policy",
+  "Shipping & Delivery Policy",
+  "Where NCK Agro delivers in India, dispatch in 1–3 working days, usual delivery times, charges, tracking and Cash on Delivery."
+);
 
 export default function ShippingPolicyPage() {
   return (

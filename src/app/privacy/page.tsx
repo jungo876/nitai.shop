@@ -1,7 +1,11 @@
-import type { Metadata } from "next";
 import { PolicyPage } from "@/components/PolicyPage";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Privacy Policy — NCK Agro" };
+export const metadata = pageMetadata(
+  "/privacy",
+  "Privacy Policy",
+  "What personal information NCK Agro collects, why we need it, who we share it with and how to have it corrected or deleted."
+);
 
 export default function PrivacyPage() {
   return (

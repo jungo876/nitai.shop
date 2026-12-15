@@ -134,7 +134,7 @@ test("pages arrive with the products in them, and show an admin's change at once
     });
     expect(r.ok(), await r.text()).toBeTruthy();
   };
-  const pages = ["/", "/store", `/company/${companies.id}`, `/products/${id}`];
+  const pages = ["/", "/store", "/products", `/company/${companies.id}`, `/products/${id}`];
 
   await save(renamed);
   try {
@@ -148,4 +148,9 @@ test("pages arrive with the products in them, and show an admin's change at once
     expect(html, path).not.toContain(renamed);
   }
   expect(await (await admin.get("/companies")).text()).toContain("Bayer CropScience");
+  // email and address (the demo shop has no phone) are readable without scripts, for search engines and AI assistants
+  for (const path of ["/", "/contact"]) {
+    const html = await (await admin.get(path)).text();
+    for (const part of ['"@type":"WholesaleStore"', "support@nitai.shop", "Howrah, West Bengal"]) expect(html, path).toContain(part);
+  }
 });

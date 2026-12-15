@@ -1,7 +1,9 @@
 import "server-only";
 import { HOME_PAGE_SIZE, STORE_PAGE_SIZE, type Banner, type Company, type ProductWithVariants } from "@/lib/types";
+import type { PublicSettings } from "@/context/SettingsContext";
 import { getCompany, listBanners, listCompanies, listProducts } from "./catalog";
 import { log } from "./logger";
+import { getStoreSettings, publicSettings } from "./settings";
 
 /**
  * The first screenful of the public pages, so they arrive with the products
@@ -31,6 +33,8 @@ export interface HomeData {
   products: ProductWithVariants[];
   banners: Banner[];
 }
+
+export const loadSettings = () => load<PublicSettings>(async () => publicSettings(await getStoreSettings()));
 
 export const loadHome = () =>
   load<HomeData>(async () => {

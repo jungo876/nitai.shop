@@ -3,7 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getProduct } from "@/server/catalog";
 import type { ProductWithVariants } from "@/lib/types";
-import { SITE_NAME, jsonLd, metaDescription, siteUrl } from "@/lib/seo";
+import { SHARE_IMAGE, SITE_NAME, jsonLd, metaDescription, productTitle, siteUrl } from "@/lib/seo";
 import { ProductDetails } from "./ProductDetails";
 
 // Rendered on the server on first visit, then cached for 5 minutes (admin edits
@@ -34,10 +34,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await loadProduct(id);
   if (!p) return { title: "Product not found", robots: { index: false } };
 
-  const packs = p.product_variants.map((v) => v.label).join(", ");
   const range = priceRange(p);
   const brand = p.companies?.name;
-  const title = `${p.name}${packs ? ` (${packs})` : ""}${brand ? ` – ${brand}` : ""}`;
+  const title = productTitle(p.name, p.product_variants.map((v) => v.label), brand);
   const summary =
     `${p.category}${brand ? ` by ${brand}` : ""}` +
     (range ? ` from ₹${range.low.toLocaleString("en-IN")}/unit. ` : ". ") +
@@ -46,7 +45,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const url = `${siteUrl()}/products/${p.id}`;
 
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: url },
     openGraph: {
@@ -55,9 +54,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description,
       siteName: SITE_NAME,
-      images: p.image_url ? [{ url: p.image_url, alt: p.name }] : undefined,
+      images: [p.image_url ? { url: p.image_url, alt: p.name } : SHARE_IMAGE],
     },
-    twitter: { card: p.image_url ? "summary_large_image" : "summary", title, description },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 

@@ -1,11 +1,15 @@
 "use client";
 
-import { useStoreSettings, whatsappLink } from "@/context/SettingsContext";
+import { useStoreSettings, whatsappLink, type PublicSettings } from "@/context/SettingsContext";
 import { formatIndianMobile } from "@/lib/phone";
 
-/** Business name, address, phone, WhatsApp and email, as set in Admin → Settings. */
-export function StoreContactDetails() {
-  const s = useStoreSettings();
+/**
+ * Business name, address, phone, WhatsApp and email, as set in Admin → Settings.
+ * @param settings the details that came with the page, if any; otherwise they are loaded in the browser
+ */
+export function StoreContactDetails({ settings }: { settings?: PublicSettings | null }) {
+  const loaded = useStoreSettings();
+  const s = settings ?? loaded;
   const wa = whatsappLink(s.whatsapp_number, "Hi, I have a question.");
   return (
     <dl className="grid gap-3 text-sm sm:grid-cols-2">

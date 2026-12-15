@@ -1,19 +1,54 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ProductWithVariants } from "@/lib/types";
 import { HOME_CATEGORIES, STORE_PAGE_SIZE } from "@/lib/types";
 import { useProducts } from "@/lib/use-products";
+import { InlineScript } from "@/components/InlineScript";
 import LoadError from "@/components/LoadError";
 import LoadMoreButton from "@/components/LoadMoreButton";
 import ProductCard from "@/components/ProductCard";
 import Link from "next/link";
 
-function ProductsContent({ initial }: { initial: ProductWithVariants[] | null }) {
-  const searchParams = useSearchParams();
-  const homeCategory = searchParams.get("home_category");
-  const search = searchParams.get("search")?.trim() || null;
+function Skeleton() {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+      {[1, 2, 3, 4, 5, 6].map((i) => (
+        <div key={i} className="h-56 rounded-2xl bg-card-bg border border-card-border animate-shimmer" />
+      ))}
+    </div>
+  );
+}
+
+/** The part of the address that chooses the list: /products?home_category=…&search=… */
+interface Filter {
+  homeCategory: string | null;
+  search: string | null;
+}
+
+// Full page loads arrive with the unfiltered list. If the address asks for another one,
+// show the loading boxes instead until the page has read the address.
+const WAIT_IF_FILTERED = `{const q=new URLSearchParams(location.search);if(q.get("home_category")||(q.get("search")||"").trim())document.currentScript.parentElement.dataset.wait=""}`;
+
+/** Reports the filter in the address. Separate so that only this part waits for the browser. */
+function ReadFilter({ onChange }: { onChange: (f: Filter) => void }) {
+  const params = useSearchParams();
+  const homeCategory = params.get("home_category") || null;
+  const search = params.get("search")?.trim() || null;
+  // Before the next paint, so the unfiltered list is never seen first.
+  useLayoutEffect(() => onChange({ homeCategory, search }), [homeCategory, search, onChange]);
+  return null;
+}
+
+/** @param initial the first products of the unfiltered list, when they came with the page */
+export default function ProductsClient({ initial }: { initial: ProductWithVariants[] | null }) {
+  const [{ homeCategory, search }, setFilter] = useState<Filter>({ homeCategory: null, search: null });
+  const root = useRef<HTMLDivElement>(null);
+  const onFilter = useCallback((f: Filter) => {
+    root.current?.removeAttribute("data-wait");
+    setFilter(f);
+  }, []);
 
   const filters = new URLSearchParams();
   if (homeCategory) filters.set("home_category", homeCategory);
@@ -22,9 +57,17 @@ function ProductsContent({ initial }: { initial: ProductWithVariants[] | null })
   const { products, loading, error, hasMore, loadMore, loadingMore, moreFailed, retry } = useProducts(query, STORE_PAGE_SIZE, query ? null : initial);
 
   return (
-    <div className="min-h-screen bg-background pb-24">
+    <div ref={root} suppressHydrationWarning className="group/page min-h-screen bg-background pb-24">
+      <InlineScript html={WAIT_IF_FILTERED} />
+      <Suspense fallback={null}>
+        <ReadFilter onChange={onFilter} />
+      </Suspense>
+      <div className="hidden group-data-[wait]/page:block mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 pt-20">
+        <Skeleton />
+      </div>
+
       {/* Header */}
-      <div className="sticky top-[56px] md:top-[64px] z-30 bg-background/90 backdrop-blur-md border-b border-card-border">
+      <div className="group-data-[wait]/page:hidden sticky top-[56px] md:top-[64px] z-30 bg-background/90 backdrop-blur-md border-b border-card-border">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 py-3">
           <div className="flex items-center gap-3">
             <Link
@@ -76,16 +119,9 @@ function ProductsContent({ initial }: { initial: ProductWithVariants[] | null })
       </div>
 
       {/* Products */}
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 pt-6">
+      <div className="group-data-[wait]/page:hidden mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 pt-6">
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div
-                key={i}
-                className="h-56 rounded-2xl bg-card-bg border border-card-border animate-shimmer"
-              />
-            ))}
-          </div>
+          <Skeleton />
         ) : error ? (
           <LoadError message={error} onRetry={retry} />
         ) : products.length === 0 ? (
@@ -117,29 +153,5 @@ function ProductsContent({ initial }: { initial: ProductWithVariants[] | null })
         )}
       </div>
     </div>
-  );
-}
-
-/** @param initial the first products of the unfiltered list, when they came with the page */
-export default function ProductsClient({ initial }: { initial: ProductWithVariants[] | null }) {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-background pb-24">
-          <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 pt-20">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div
-                  key={i}
-                  className="h-56 rounded-2xl bg-card-bg border border-card-border animate-shimmer"
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      }
-    >
-      <ProductsContent initial={initial} />
-    </Suspense>
   );
 }

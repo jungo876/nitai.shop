@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getCompany } from "@/server/catalog";
-import { siteUrl } from "@/lib/seo";
+import { SHARE_IMAGE, siteUrl } from "@/lib/seo";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: `${name} products — wholesale prices`,
     description: `Buy ${name} insecticides, fungicides, herbicides and fertilisers at bulk box prices. Secure online payment or Cash on Delivery.`,
     alternates: { canonical: `${siteUrl()}/company/${id}` },
-    openGraph: { title: `${name} products`, images: c.logo_url ? [{ url: c.logo_url as string, alt: name }] : undefined },
+    openGraph: { title: `${name} products`, images: [c.logo_url ? { url: c.logo_url as string, alt: name } : SHARE_IMAGE] },
   };
 }
 

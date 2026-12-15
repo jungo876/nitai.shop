@@ -22,8 +22,10 @@ tested, deployable website the business can take real orders on.
 ## 2. Where we are / next step  (2026-12-10: LIVE soft launch)
 
 **LIVE:** https://www.nitai.shop on Netlify (project nitai-shop-ixlj, branch production-readiness, APP_ENV=staging, OTP_PROVIDER=console, Razorpay TEST keys). Store status = **Closed** (browse only; customers order by WhatsApp/phone 8170947914). Force HTTPS on, certificate issued, domain removed from Vercel. Admin login code: read from Netlify function logs (`npx netlify-cli logs --source functions --function ___netlify-server-handler --since 10m`).
-**Owner now:** product listing (photos, box prices, competitive prices; hide samples), business address in Settings, Search Console sitemap. **Before reopening orders:** SMS/DLT (due), Razorpay live KYC, then set APP_ENV=production + live keys + OTP provider in Netlify and open the store.
+**Owner now:** product listing (photos, box prices, competitive prices; hide samples), business address in Settings, Google Business Profile. **Before reopening orders:** SMS/DLT (due), Razorpay live KYC, then set APP_ENV=production + live keys + OTP provider in Netlify and open the store.
 
+
+**2026-12-15 — search (SEO):** every public page has its own canonical address, title and description (`src/lib/seo.ts`); business details are in the HTML of home and contact; new `/faq` page; `/products` sends its list and heading in the first HTML. Search Console: sitemap submitted 2026-12-10, read 2026-12-14 (57 pages), pages are showing in Google.
 
 **2026-12-15 — speed and reliability:** public shop data and pages are cached near customers and cleared when an
 admin saves (`src/server/catalog-cache.ts`); home, store, products and brand pages arrive with the products already in

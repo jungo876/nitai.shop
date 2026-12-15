@@ -1,7 +1,11 @@
-import type { Metadata } from "next";
 import { PolicyPage } from "@/components/PolicyPage";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Cancellation & Refund Policy — NCK Agro" };
+export const metadata = pageMetadata(
+  "/refund-policy",
+  "Cancellation & Refund Policy",
+  "How to cancel an NCK Agro order, report damaged, wrong or missing items within 48 hours, and how refunds are paid."
+);
 
 export default function RefundPolicyPage() {
   return (

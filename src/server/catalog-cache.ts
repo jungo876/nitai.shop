@@ -17,7 +17,7 @@ import { log } from "./logger";
 const TAG = "catalog";
 
 /** Public pages that contain shop data. */
-const PAGES = ["/", "/store", "/products", "/companies"];
+const PAGES = ["/", "/store", "/products", "/companies", "/contact"];
 const PAGE_PATTERNS = ["/products/[id]", "/company/[id]"];
 
 /** Only for data any visitor may see. Never use it for a response that depends on who is asking. */

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: {
-    default: "All products — insecticides, fungicides, herbicides & fertilisers",
+    default: "Insecticides, fungicides, herbicides & fertilisers",
     template: "%s | NCK Agro",
   },
   description:
