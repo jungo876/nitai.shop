@@ -27,6 +27,7 @@ export const E2E = {
   appPort: 3100,
   rzpPort: 3199,
   adminPhone: "9000000001",
+  adminPin: "246810",
   keyId: "rzp_test_e2emockkey",
   keySecret: "e2e_mock_key_secret",
   // not under test-results/: Playwright empties that folder at the start of a run
@@ -76,6 +77,7 @@ const env = {
   // PGlite serves one query at a time; parallel connections interleave protocol messages.
   DATABASE_POOL_MAX: "1",
   OTP_PROVIDER: "console",
+  ADMIN_PIN: sandbox ? "" : E2E.adminPin,
   OTP_CONSOLE_OUTBOX: E2E.outbox,
   ...razorpay,
   RAZORPAY_WEBHOOK_SECRET: "e2e_webhook_secret",

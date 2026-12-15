@@ -27,6 +27,8 @@ tested, deployable website the business can take real orders on.
 
 **2026-12-15 — search (SEO):** every public page has its own canonical address, title and description (`src/lib/seo.ts`); business details are in the HTML of home and contact; new `/faq` page; `/products` sends its list and heading in the first HTML. Search Console: sitemap submitted 2026-12-10, read 2026-12-14 (57 pages), pages are showing in Google.
 
+**2026-12-16 — admin PIN:** with `ADMIN_PIN` (6-12 digits) set in Netlify, admins enter it after the phone code (`src/server/auth/admin-pin.ts`); 5 wrong tries lock it for an hour. Not set = phone code only. Changing it needs a new deploy. Also: green site icon, larger footer links, darker text, no dark-mode colours.
+
 **2026-12-15 — a Netlify build failed** (commit 5391c57: the home page waited over 60 s for the database). The live site kept its previous version. Fixed: each database connection handles one request at a time (`src/server/db.ts`), and during a build pages give up on a silent database after 20 s and load their data in the browser (`src/server/storefront.ts`). After every push, check that the build succeeded; to read a failed build: `npx netlify-cli logs --source deploy --deploy-id <id> --since 6h`.
 
 **2026-12-15 — speed and reliability:** public shop data and pages are cached near customers and cleared when an

@@ -7,6 +7,7 @@ export const E2E = {
   baseURL: "http://localhost:3100",
   rzpURL: "http://127.0.0.1:3199",
   adminPhone: "9000000001",
+  adminPin: "246810",
   keyId: "rzp_test_e2emockkey",
   outbox: path.join(process.cwd(), ".data", "e2e", "otp-outbox.jsonl"),
 };

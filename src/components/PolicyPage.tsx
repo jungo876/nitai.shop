@@ -16,9 +16,9 @@ export function PolicyPage({ title, updated, children }: { title: string; update
         <h2 className="text-sm font-bold text-foreground mb-3">Questions? Contact us</h2>
         <StoreContactDetails />
       </section>
-      <nav aria-label="Policies" className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+      <nav aria-label="Policies" className="mt-6 flex flex-wrap gap-x-5 text-[13px]">
         {POLICY_LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className="font-medium text-muted hover:text-foreground">{l.label}</Link>
+          <Link key={l.href} href={l.href} className="py-3 font-medium text-muted hover:text-foreground">{l.label}</Link>
         ))}
       </nav>
     </div>

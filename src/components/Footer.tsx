@@ -24,9 +24,9 @@ export default function Footer() {
             </div>
             {s.business_address && <p className="mt-2 text-xs text-muted whitespace-pre-line">{s.business_address}</p>}
           </div>
-          <nav aria-label="Help and policies" className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:flex sm:flex-wrap sm:gap-x-5">
+          <nav aria-label="Help and policies" className="grid grid-cols-2 gap-x-4 text-[13px] sm:flex sm:flex-wrap sm:gap-x-5">
             {POLICY_LINKS.map((l) => (
-              <Link key={l.href} href={l.href} className="font-medium text-muted hover:text-foreground">
+              <Link key={l.href} href={l.href} className="py-3 font-medium text-muted hover:text-foreground md:py-2">
                 {l.label}
               </Link>
             ))}

@@ -3,7 +3,8 @@ import type { NextRequest, NextResponse } from "next/server";
 import { db } from "../db";
 import { env } from "../env";
 import { randomToken, sha256Hex } from "../crypto";
-import { forbidden, unauthorized } from "../http";
+import { forbidden, HttpError, unauthorized } from "../http";
+import { ADMIN_PIN_COOKIE, adminPinProof, adminPinRequired, checkAdminPin, hasAdminPin } from "./admin-pin";
 
 /**
  * Database-backed sessions.
@@ -23,8 +24,16 @@ export interface SessionUser {
   whatsapp_number: string | null;
   email: string | null;
   is_profile_complete: boolean;
+  /** True only once the admin PIN (if one is set) was entered for this login. */
   is_admin: boolean;
+  /** An admin who still has to enter the PIN. */
+  needs_admin_pin: boolean;
   created_at: string;
+}
+
+function adminState(isAdmin: boolean, pinEntered: boolean) {
+  const waiting = isAdmin && !pinEntered && adminPinRequired();
+  return { is_admin: isAdmin && !waiting, needs_admin_pin: waiting };
 }
 
 function cookieOptions(maxAgeSeconds: number) {
@@ -46,6 +55,7 @@ export async function destroySession(req: NextRequest, res: NextResponse) {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   if (token) await db()`delete from sessions where token_hash = ${sha256Hex(token)}`;
   res.cookies.set(SESSION_COOKIE, "", { ...cookieOptions(0), maxAge: 0 });
+  res.cookies.set(ADMIN_PIN_COOKIE, "", { ...cookieOptions(0), maxAge: 0 });
   res.cookies.set(LEGACY_COOKIE, "", { ...cookieOptions(0), maxAge: 0 });
 }
 
@@ -77,11 +87,12 @@ export async function getCurrentUser(req: NextRequest): Promise<SessionUser | nu
     whatsapp_number: row.whatsapp_number,
     email: row.email,
     is_profile_complete: row.is_profile_complete,
-    is_admin: row.is_admin,
+    ...adminState(row.is_admin, row.is_admin && hasAdminPin(req, token)),
     created_at: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
   };
 }
 
+/** The user right after logging in (an admin has not entered the PIN yet). */
 export async function getUserById(id: string): Promise<SessionUser | null> {
   const [u] = await db()`
     select id, phone_number, name, whatsapp_number, email, is_profile_complete, is_admin, created_at
@@ -89,7 +100,7 @@ export async function getUserById(id: string): Promise<SessionUser | null> {
   if (!u) return null;
   return {
     id: u.id, phone_number: u.phone_number, name: u.name, whatsapp_number: u.whatsapp_number, email: u.email,
-    is_profile_complete: u.is_profile_complete, is_admin: u.is_admin,
+    is_profile_complete: u.is_profile_complete, ...adminState(u.is_admin, false),
     created_at: u.created_at instanceof Date ? u.created_at.toISOString() : String(u.created_at),
   };
 }
@@ -103,8 +114,18 @@ export async function requireUser(req: NextRequest): Promise<SessionUser> {
 export async function requireAdmin(req: NextRequest): Promise<SessionUser> {
   const user = await getCurrentUser(req);
   if (!user) throw unauthorized();
+  if (user.needs_admin_pin) throw new HttpError(403, "Enter your admin PIN to continue.", "admin_pin_required");
   if (!user.is_admin) throw forbidden();
   return user;
+}
+
+/** Second login step for admins: checks the PIN and remembers it for this login only. */
+export async function confirmAdminPin(req: NextRequest, res: NextResponse, pin: string): Promise<void> {
+  const user = await requireUser(req);
+  if (user.is_admin) return; // already entered, or no PIN is set
+  if (!user.needs_admin_pin) throw forbidden();
+  await checkAdminPin(user.id, pin);
+  res.cookies.set(ADMIN_PIN_COOKIE, adminPinProof(req.cookies.get(SESSION_COOKIE)!.value), cookieOptions(SESSION_DAYS * 24 * 3600));
 }
 
 /**

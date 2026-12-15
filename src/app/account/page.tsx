@@ -167,7 +167,7 @@ export default function AccountPage() {
           </div>
 
           {/* Admin Panel (Mobile Friendly) */}
-          {profile.is_admin && (
+          {(profile.is_admin || profile.needs_admin_pin) && (
             <section className="rounded-2xl border border-amber-200 dark:border-amber-900/30 bg-amber-50/50 dark:bg-amber-900/10 p-5 sm:p-6">
               <h3 className="text-sm font-bold text-amber-700 dark:text-amber-500 uppercase tracking-wider mb-4">Admin Panel</h3>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -36,6 +36,9 @@ const schema = z.object({
 
   SESSION_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
 
+  /** Secret PIN admins enter after the phone code (6–12 digits). Checked on use, so a typo closes only the admin area. */
+  ADMIN_PIN: z.string().trim().optional(),
+
   RAZORPAY_KEY_ID: z.string().min(5).optional(),
   RAZORPAY_KEY_SECRET: z.string().min(5).optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().min(8).optional(),
@@ -162,5 +165,6 @@ export function productionConfigProblems(): { errors: string[]; warnings: string
   if (!e.UPSTASH_REDIS_REST_URL || !e.UPSTASH_REDIS_REST_TOKEN) {
     warnings.push("UPSTASH_REDIS_REST_URL/TOKEN not set — general API rate limiting is per server instance only");
   }
+  if (!e.ADMIN_PIN) warnings.push("ADMIN_PIN not set — admins log in with the phone code alone");
   return { errors: problems, warnings };
 }

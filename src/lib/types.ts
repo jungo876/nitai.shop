@@ -92,6 +92,8 @@ export interface AppUser {
   avatar_url: string | null;
   is_profile_complete: boolean;
   is_admin?: boolean;
+  /** An admin who still has to enter the admin PIN. */
+  needs_admin_pin?: boolean;
   created_at?: string;
 }
 

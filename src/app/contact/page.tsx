@@ -25,9 +25,9 @@ export default async function ContactPage() {
         <StoreContactDetails settings={settings} />
       </section>
       <p className="mt-4 text-xs text-muted">We usually reply on working days between 10 am and 7 pm.</p>
-      <nav aria-label="Policies" className="mt-8 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+      <nav aria-label="Policies" className="mt-8 flex flex-wrap gap-x-5 text-[13px]">
         {POLICY_LINKS.filter((l) => l.href !== "/contact").map((l) => (
-          <Link key={l.href} href={l.href} className="font-medium text-muted hover:text-foreground">{l.label}</Link>
+          <Link key={l.href} href={l.href} className="py-3 font-medium text-muted hover:text-foreground">{l.label}</Link>
         ))}
       </nav>
     </div>

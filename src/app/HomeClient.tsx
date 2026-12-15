@@ -140,11 +140,11 @@ export default function HomeClient({ initial }: { initial: HomeData | null }) {
           <section className="pt-4 sm:pt-6">
             {/* Green header bar */}
             <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-              <div className="flex items-center justify-between rounded-t-xl bg-primary px-4 py-2.5">
+              <div className="flex items-center justify-between rounded-t-xl bg-primary-hover px-4 py-2.5">
                 <h2 className="text-sm font-bold text-white sm:text-base flex items-center gap-1.5">
                   <span>🔥</span> Top Selling
                 </h2>
-                <Link href="/products" className="text-xs font-semibold text-white/90 hover:text-white transition-colors">
+                <Link href="/products" className="text-xs font-semibold text-white hover:text-white transition-colors">
                   View All &rarr;
                 </Link>
               </div>

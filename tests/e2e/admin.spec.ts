@@ -3,6 +3,7 @@ import { test, expect, E2E, newPhone, newApiContext, apiLogin, apiCompleteProfil
 
 /** The admin logs in once (OTP resend cooldown is 30 s per phone); browser tests reuse the cookies. */
 let admin: APIRequestContext;
+let beforePin: Awaited<ReturnType<APIRequestContext["storageState"]>>;
 let adminState: Awaited<ReturnType<APIRequestContext["storageState"]>>;
 
 test.describe.configure({ mode: "serial" });
@@ -10,7 +11,11 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(async () => {
   admin = await newApiContext();
   const u = await apiLogin(admin, E2E.adminPhone);
-  expect(u.is_admin).toBe(true);
+  expect(u.is_admin).toBe(false); // not before the PIN
+  expect((await admin.get("/api/admin/stats")).status()).toBe(403);
+  beforePin = await admin.storageState();
+  const pin = await admin.post("/api/auth/admin-pin", { data: { pin: E2E.adminPin } });
+  expect(pin.ok(), await pin.text()).toBeTruthy();
   await apiCompleteProfile(admin, { name: "Store Admin", shop: "NCK Agro", address: "Main Road, Howrah", city: "Howrah", state: "West Bengal", pincode: "711101" });
   adminState = await admin.storageState();
 });
@@ -29,6 +34,20 @@ async function newCustomer() {
   await apiCompleteProfile(c);
   return { c, user };
 }
+
+test("the admin area opens only after the right PIN", async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: beforePin, baseURL: E2E.baseURL });
+  const page = await ctx.newPage();
+  await page.goto("/admin/orders");
+  await page.getByLabel("Admin PIN").fill("111111");
+  await page.getByRole("button", { name: "Open admin" }).click();
+  await expect(page.getByText("Wrong PIN. 4 tries left.")).toBeVisible();
+  await page.getByLabel("Admin PIN").fill(E2E.adminPin);
+  await page.getByRole("button", { name: "Open admin" }).click();
+  await expect(page.getByText("NCK Admin").first()).toBeAttached();
+  await expect(page.getByLabel("Admin PIN")).toHaveCount(0);
+  await ctx.close();
+});
 
 test("admin sees a new order and moves it through to delivered", async ({ browser }) => {
   const { c } = await newCustomer();

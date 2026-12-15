@@ -48,6 +48,9 @@ export const otpVerifySchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code."),
 });
 
+/** Admin PIN, asked after the phone code. */
+export const adminPinSchema = z.object({ pin: z.string().trim().regex(/^\d{6,12}$/, "Enter your PIN (6 to 12 digits).") });
+
 /** Profile setup / edit. The user is always taken from the session, never from the body. */
 export const setupSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters.").max(100),

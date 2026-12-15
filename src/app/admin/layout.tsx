@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { AdminPinForm } from "@/components/AdminPinForm";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, isLoggedIn, isLoading: authLoading, logout } = useAuth();
@@ -54,6 +55,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (authLoading) {
     return <div className="flex h-screen items-center justify-center bg-background"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
   }
+
+  if (user?.needs_admin_pin) return <AdminPinForm />;
 
   if (!isAuth) {
     return (
