@@ -31,7 +31,7 @@ export default function CategoriesPage() {
   useEffect(() => {
     let active = true;
     api<P[]>("/api/products?include_hidden=true&limit=200").then((r) => active && setProducts(r.ok ? r.data ?? [] : []));
-    api<Brand[]>("/api/companies").then((r) => active && r.ok && setBrands(r.data ?? []));
+    api<Brand[]>("/api/companies?fresh=true").then((r) => active && r.ok && setBrands(r.data ?? []));
     return () => {
       active = false;
     };

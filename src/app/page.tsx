@@ -323,7 +323,7 @@ export default function HomePage() {
               ) : (
                 <div className="grid grid-rows-2 grid-flow-col gap-3 overflow-x-auto pb-4 scrollbar-hide px-1 sm:px-0 snap-x snap-mandatory">
                   {companies.map(c => (
-                    <Link key={c.id} href={`/company/${c.id}`} className="snap-center shrink-0 w-[110px] h-[110px] sm:w-[130px] sm:h-[130px] flex items-center justify-center rounded-[20px] bg-white p-4 shadow-sm transition-transform duration-300 hover:scale-[1.03] hover:shadow-xl active:scale-[0.98]">
+                    <Link key={c.id} href={`/company/${c.id}`} prefetch={false} className="snap-center shrink-0 w-[110px] h-[110px] sm:w-[130px] sm:h-[130px] flex items-center justify-center rounded-[20px] bg-white p-4 shadow-sm transition-transform duration-300 hover:scale-[1.03] hover:shadow-xl active:scale-[0.98]">
                       {c.logo_url ? (
                         <img src={c.logo_url} alt={c.name} className="max-h-full max-w-full object-contain mix-blend-multiply" />
                       ) : (

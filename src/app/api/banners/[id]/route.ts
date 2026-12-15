@@ -1,5 +1,6 @@
 import { assertUuid, badRequest, json, notFound, readJson, route } from "@/server/http";
 import { requireAdmin } from "@/server/auth/session";
+import { catalogChanged } from "@/server/catalog-cache";
 import { db } from "@/server/db";
 import { logAdminAction } from "@/server/audit";
 import { bannerUpdateSchema } from "@/lib/validations/product";
@@ -18,6 +19,7 @@ export const PUT = route<Ctx>(async (req, { params }) => {
     update homepage_banners set ${sql(fields)} where id = ${id}
     returning id, title, image_url, redirect_url, display_order, is_active, created_at`;
   if (!row) throw notFound("Banner not found.");
+  catalogChanged();
   await logAdminAction(admin.id, "Banner Updated", "Banner", id, fields);
   return json(row);
 });
@@ -28,6 +30,7 @@ export const DELETE = route<Ctx>(async (req, { params }) => {
   const id = assertUuid((await params).id, "banner id");
   const r = await db()`delete from homepage_banners where id = ${id}`;
   if (r.count === 0) throw notFound("Banner not found.");
+  catalogChanged();
   await logAdminAction(admin.id, "Banner Deleted", "Banner", id);
   return json({ success: true });
 });

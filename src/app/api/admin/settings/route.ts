@@ -1,5 +1,6 @@
 import { json, readJson, route } from "@/server/http";
 import { requireAdmin } from "@/server/auth/session";
+import { catalogChanged } from "@/server/catalog-cache";
 import { db } from "@/server/db";
 import { getStoreSettings } from "@/server/settings";
 import { logAdminAction } from "@/server/audit";
@@ -26,6 +27,7 @@ export const PUT = route(async (req) => {
       store_status = excluded.store_status, closed_message = excluded.closed_message, cod_enabled = excluded.cod_enabled,
       cod_advance_percent = excluded.cod_advance_percent, min_order_amount = excluded.min_order_amount,
       updated_by = excluded.updated_by`;
+  catalogChanged();
   await logAdminAction(admin.id, "Settings Updated", "Settings", "1", { store_status: s.store_status, cod_enabled: s.cod_enabled, cod_advance_percent: s.cod_advance_percent });
   return json(await getStoreSettings());
 });

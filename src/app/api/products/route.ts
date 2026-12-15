@@ -3,6 +3,7 @@ import { clientIp, json, parseOrThrow, readJson, route } from "@/server/http";
 import { enforceRateLimit } from "@/server/rate-limit";
 import { getCurrentUser, requireAdmin } from "@/server/auth/session";
 import { listProducts } from "@/server/catalog";
+import { catalogChanged, publicJson } from "@/server/catalog-cache";
 import { createProduct } from "@/server/admin/products";
 import { logAdminAction } from "@/server/audit";
 import { productSchema } from "@/lib/validations/product";
@@ -34,7 +35,8 @@ export const GET = route(async (req) => {
     limit: q.limit ?? 50,
     offset: q.offset ?? 0,
   });
-  return json(products);
+  // The admin list must always be live.
+  return q.include_hidden === "true" ? json(products) : publicJson(products);
 });
 
 /** POST /api/products (admin) */
@@ -42,6 +44,7 @@ export const POST = route(async (req) => {
   const admin = await requireAdmin(req);
   const input = await readJson(req, productSchema, 256 * 1024);
   const product = await createProduct(input);
+  catalogChanged();
   await logAdminAction(admin.id, "Product Created", "Product", product?.id, { name: input.name });
   return json(product, { status: 201 });
 });

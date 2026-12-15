@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { ClientLayout } from "./client-layout";
 import { DEFAULT_DESCRIPTION, SITE_NAME, jsonLd, siteUrl } from "@/lib/seo";
+
+// Served from our own site: no extra connection to Google before text can show.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -60,7 +64,7 @@ const website = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className="h-full antialiased scroll-smooth" data-scroll-behavior="smooth">
+    <html lang="en-IN" className={`${inter.variable} h-full antialiased scroll-smooth`} data-scroll-behavior="smooth">
       <body className="min-h-full flex flex-col font-sans">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(organization) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(website) }} />

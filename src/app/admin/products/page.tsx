@@ -58,7 +58,7 @@ export default function AdminPage() {
   }
 
   async function fetchCompanies() {
-    try { const r = await fetch("/api/companies"); if (r.ok) setCompanies(await r.json()); } catch {}
+    try { const r = await fetch("/api/companies?fresh=true"); if (r.ok) setCompanies(await r.json()); } catch {}
   }
 
   useEffect(() => {
