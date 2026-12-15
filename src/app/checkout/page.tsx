@@ -545,7 +545,7 @@ export default function CheckoutPage() {
       </div>
 
       {/* ═══════════ STICKY CTA ═══════════ */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-card-border bg-card-bg/95 backdrop-blur-md">
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-card-border bg-card-bg/95 pb-[var(--badge-space)] backdrop-blur-md">
         <div className="mx-auto max-w-3xl px-4 py-4 sm:px-6">
           <div className="flex items-center justify-between mb-3">
             <div>

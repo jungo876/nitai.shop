@@ -46,6 +46,14 @@
   box-sizing: border-box;
 }
 
+/* Netlify's free plan pins a "Powered by Netlify" badge to the bottom-right corner (61px tall).
+   While it is on the page, bars at the bottom of the screen keep this much room below their buttons.
+   Wider screens don't need it: there the centred bars end before the badge starts. */
+:root { --badge-space: 0px; }
+@media (max-width: 1199px) {
+  body:has(> #nl-badge-frame) { --badge-space: 64px; }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

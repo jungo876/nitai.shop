@@ -20,7 +20,10 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   const hideBottomNav = isAdmin || pathname === "/cart" || pathname === "/checkout" || pathname.startsWith("/orders/");
   // The same pages would hide the footer behind their action bar, so skip it there.
   const showFooter = !hideBottomNav;
-  const bottomNavSpace = "pb-[calc(60px+env(safe-area-inset-bottom,0px))] md:pb-0";
+  // Product pages also have the WhatsApp order bar (77px) on top of the tab bar.
+  const bottomNavSpace = /^\/products\/[^/]+$/.test(pathname)
+    ? "pb-[calc(137px+env(safe-area-inset-bottom,0px)+var(--badge-space))] md:pb-0"
+    : "pb-[calc(60px+env(safe-area-inset-bottom,0px)+var(--badge-space))] md:pb-0";
 
   return (
     <LanguageProvider>
@@ -44,6 +47,9 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
             {showFooter && <Footer />}
             {/* Room for the fixed mobile tab bar so it never covers content */}
             {!hideBottomNav && <div aria-hidden="true" className={`md:hidden ${bottomNavSpace}`} />}
+
+            {/* The same for pages with their own bottom action bar */}
+            {hideBottomNav && !isAdmin && <div aria-hidden="true" className="pb-[var(--badge-space)]" />}
 
             {/* Mobile bottom navigation */}
             {!hideBottomNav && <BottomNav />}

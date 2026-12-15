@@ -83,7 +83,7 @@ export default function BottomNav() {
   }
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-card-bg/95 backdrop-blur-xl border-t border-card-border">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-card-bg/95 pb-[var(--badge-space)] backdrop-blur-xl border-t border-card-border">
       <div className="flex items-stretch justify-around h-[60px]">
         {tabs.map((tab) => {
           const active = isActive(tab.href);

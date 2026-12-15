@@ -520,8 +520,8 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
         )}
       </div>
 
-      {/* Sticky Bottom WhatsApp Button */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-card-border bg-card-bg/95 backdrop-blur-md px-4 py-3 sm:px-6">
+      {/* Sticky Bottom WhatsApp Button (on phones it sits on top of the tab bar) */}
+      <div className="fixed bottom-[calc(60px+env(safe-area-inset-bottom,0px)+var(--badge-space))] left-0 right-0 z-40 border-t border-card-border bg-card-bg/95 backdrop-blur-md px-4 py-3 sm:px-6 md:bottom-0 md:pb-[calc(0.75rem+var(--badge-space))]">
         <div className="mx-auto max-w-3xl">
           <button
             onClick={() => {

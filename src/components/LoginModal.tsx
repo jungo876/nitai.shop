@@ -131,7 +131,7 @@ function LoginSheet() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="login-title"
-          className="mx-auto max-w-lg rounded-t-3xl sm:rounded-3xl bg-card-bg border border-card-border shadow-2xl shadow-black/20"
+          className="mx-auto max-w-lg rounded-t-3xl pb-[var(--badge-space)] sm:rounded-3xl sm:pb-0 bg-card-bg border border-card-border shadow-2xl shadow-black/20"
         >
           <div className="flex justify-center pt-3 pb-1 sm:hidden">
             <div className="h-1 w-10 rounded-full bg-card-border" />
