@@ -88,15 +88,17 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       });
 
       try {
+        let res: Response;
         if (wasWishlisted) {
-          await fetch(`/api/wishlist/${productId}`, { method: "DELETE" });
+          res = await fetch(`/api/wishlist/${productId}`, { method: "DELETE" });
         } else {
-          await fetch("/api/wishlist", {
+          res = await fetch("/api/wishlist", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ product_id: productId }),
           });
         }
+        if (!res.ok) throw new Error(`wishlist: HTTP ${res.status}`);
       } catch {
         // Revert on failure
         setWishlistedIds((prev) => {

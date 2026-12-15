@@ -8,11 +8,17 @@ import { log } from "./logger";
  * settings) is kept on Netlify's CDN, close to customers: the server runs in the
  * USA and the database is in Mumbai, so every uncached request takes about a second.
  *
+ * The public pages themselves also contain this data (see storefront.ts).
+ *
  * Saving in the admin panel clears the copies (catalogChanged). Changes made
  * directly in the database show after about a minute, or on the second visit.
  * Cart, checkout and orders never use these copies.
  */
 const TAG = "catalog";
+
+/** Public pages that contain shop data. */
+const PAGES = ["/", "/store", "/products", "/companies"];
+const PAGE_PATTERNS = ["/products/[id]", "/company/[id]"];
 
 /** Only for data any visitor may see. Never use it for a response that depends on who is asking. */
 export function publicJson<T>(data: T) {
@@ -31,7 +37,8 @@ export function publicJson<T>(data: T) {
 export function catalogChanged() {
   try {
     revalidateTag(TAG, { expire: 0 });
-    revalidatePath("/products/[id]", "page");
+    for (const p of PAGES) revalidatePath(p);
+    for (const p of PAGE_PATTERNS) revalidatePath(p, "page");
   } catch (err) {
     // The change itself is saved; shoppers just see it a little later.
     log.warn("catalog_cache_clear_failed", { err });

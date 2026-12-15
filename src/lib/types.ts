@@ -45,6 +45,19 @@ export interface ProductWithVariants extends Product {
   companies?: Company | null;
 }
 
+export interface Banner {
+  id: string;
+  title: string | null;
+  image_url: string;
+  redirect_url: string | null;
+  display_order: number;
+  is_active: boolean;
+}
+
+/** Products per page. The server sends the first page with these sizes and the browser continues from there. */
+export const HOME_PAGE_SIZE = 10;
+export const STORE_PAGE_SIZE = 12;
+
 export const CATEGORIES = [
   "Insecticide",
   "Fungicide",

@@ -156,12 +156,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="flex items-center gap-4">
-            <Link href="/" className="text-sm font-medium text-muted hover:text-primary transition-colors flex items-center gap-1.5">
+            {/* A full page load, so the shop shows what was just saved and not a page kept in memory. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/" className="text-sm font-medium text-muted hover:text-primary transition-colors flex items-center gap-1.5">
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
               </svg>
               <span className="hidden sm:inline">Storefront</span>
-            </Link>
+            </a>
             <div className="h-8 w-8 rounded-full bg-primary-light flex items-center justify-center border border-primary/20 shadow-sm text-primary font-bold">
               {user?.name?.[0]?.toUpperCase() || "A"}
             </div>

@@ -119,3 +119,33 @@ test("admin can export orders as CSV", async () => {
   expect(r.headers()["content-type"]).toContain("text/csv");
   expect((await r.text()).split("\n")[0]).toMatch(/order/i);
 });
+
+test("pages arrive with the products in them, and show an admin's change at once", async () => {
+  const FIRST = "Confidor Imidacloprid 17.8% SL";
+  const list = await (await admin.get("/api/products?include_hidden=true")).json();
+  const { id, companies, ...p } = list.find((x: { name: string }) => x.name === FIRST);
+  const renamed = "Confidor Renamed By Admin";
+  const save = async (name: string) => {
+    const r = await admin.put(`/api/products/${id}`, {
+      data: {
+        name, category: p.category, home_category: p.home_category, description: p.description, image_url: p.image_url,
+        company_id: p.company_id, is_top_selling: p.is_top_selling, status: p.status, variants: p.product_variants,
+      },
+    });
+    expect(r.ok(), await r.text()).toBeTruthy();
+  };
+  const pages = ["/", "/store", `/company/${companies.id}`, `/products/${id}`];
+
+  await save(renamed);
+  try {
+    for (const path of pages) expect(await (await admin.get(path)).text(), path).toContain(renamed);
+  } finally {
+    await save(FIRST);
+  }
+  for (const path of pages) {
+    const html = await (await admin.get(path)).text();
+    expect(html, path).toContain(FIRST);
+    expect(html, path).not.toContain(renamed);
+  }
+  expect(await (await admin.get("/companies")).text()).toContain("Bayer CropScience");
+});

@@ -90,6 +90,38 @@ describe("shared copies of public shop data", () => {
   });
 });
 
+describe("pages that arrive with the products in them", () => {
+  const storefront = () => import("@/server/storefront");
+
+  it("contain the public catalogue and never a hidden product", async () => {
+    const { loadHome, loadFirstProducts, loadBrands, loadBrand } = await storefront();
+    const home = await loadHome();
+    const lists = [home?.products, home?.topProducts, await loadFirstProducts(), (await loadBrand(shown.companyId))?.products];
+    for (const list of lists) {
+      expect(list?.some((p) => p.id === shown.productId)).toBe(true);
+      expect(list?.some((p) => p.id === hidden.productId)).toBe(false);
+    }
+    expect((await loadBrands())?.find((b) => b.id === shown.companyId)?.product_count).toBe(1);
+    expect((await loadBrand(hidden.companyId))?.products).toEqual([]);
+  });
+
+  it("an unknown or malformed brand does not exist", async () => {
+    const { loadBrand } = await storefront();
+    expect(await loadBrand("00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(await loadBrand("not-an-id")).toBeNull();
+  });
+
+  it("a build outside Netlify never reads the database", async () => {
+    const { loadHome } = await storefront();
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    vi.stubEnv("NETLIFY", "");
+    expect(await loadHome()).toBeNull();
+    vi.stubEnv("NETLIFY", "true");
+    expect(await loadHome()).not.toBeNull();
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("saving in the admin panel clears the shared copies", () => {
   beforeEach(() => { vi.mocked(revalidateTag).mockReset(); vi.mocked(revalidatePath).mockReset(); });
 
@@ -99,7 +131,9 @@ describe("saving in the admin panel clears the shared copies", () => {
   }
   function expectCleared() {
     expect(revalidateTag).toHaveBeenCalledExactlyOnceWith("catalog", { expire: 0 });
-    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/products/[id]", "page");
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([
+      ["/"], ["/store"], ["/products"], ["/companies"], ["/products/[id]", "page"], ["/company/[id]", "page"],
+    ]);
     vi.mocked(revalidateTag).mockClear();
     vi.mocked(revalidatePath).mockClear();
   }

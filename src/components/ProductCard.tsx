@@ -12,6 +12,8 @@ import { categoryKeyMap } from "@/lib/translations";
 interface ProductCardProps {
   product: ProductWithVariants;
   index?: number;
+  /** Load the photo at once (for cards on the first screen) instead of when scrolled to. */
+  eager?: boolean;
 }
 
 function getCategoryColor(category: string): string {
@@ -28,7 +30,7 @@ function getCategoryColor(category: string): string {
   return colors[category] || "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400";
 }
 
-export default function ProductCard({ product, index = 0 }: ProductCardProps) {
+export default function ProductCard({ product, index = 0, eager = false }: ProductCardProps) {
   const staggerClass = `stagger-${Math.min((index % 6) + 1, 6)}`;
   const { t } = useLanguage();
   const { isLoggedIn, requireAuth } = useAuth();
@@ -115,6 +117,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
               fill
               className={`object-contain p-2 mix-blend-multiply transition-transform duration-500 group-hover:scale-105 ${product.status && product.status !== 'active' ? 'grayscale opacity-70' : ''}`}
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              loading={eager ? "eager" : "lazy"}
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">

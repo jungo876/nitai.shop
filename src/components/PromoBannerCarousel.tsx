@@ -3,43 +3,17 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import type { Banner } from "@/lib/types";
 
-interface Banner {
-  id: string;
-  title: string | null;
-  image_url: string;
-  redirect_url: string | null;
-  display_order: number;
-  is_active: boolean;
-}
-
-export default function PromoBannerCarousel() {
-  const [banners, setBanners] = useState<Banner[]>([]);
-  const [loading, setLoading] = useState(true);
+/** @param banners null while they are still loading */
+export default function PromoBannerCarousel({ banners }: { banners: Banner[] | null }) {
   const [current, setCurrent] = useState(0);
   const [touchStart, setTouchStart] = useState<number | null>(null);
   const [touchDelta, setTouchDelta] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
-  useEffect(() => {
-    async function fetchBanners() {
-      try {
-        const res = await fetch("/api/banners");
-        if (res.ok) {
-          const data = await res.json();
-          setBanners(data || []);
-        }
-      } catch {
-        // silent fail — hide section
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchBanners();
-  }, []);
-
-  const count = banners.length;
+  const count = banners?.length ?? 0;
 
   const goTo = useCallback(
     (index: number) => {
@@ -87,7 +61,7 @@ export default function PromoBannerCarousel() {
   }
 
   // Loading skeleton
-  if (loading) {
+  if (!banners) {
     return (
       <div className="px-3 sm:px-6 lg:px-8 mt-1">
         <div className="mx-auto max-w-7xl">
@@ -124,7 +98,7 @@ export default function PromoBannerCarousel() {
               transitionDuration: isDragging ? "0ms" : "500ms",
             }}
           >
-            {banners.map((banner) => {
+            {banners.map((banner, i) => {
               const inner = (
                 <div className="relative h-full w-full">
                   <Image
@@ -133,8 +107,9 @@ export default function PromoBannerCarousel() {
                     fill
                     className="object-cover"
                     sizes="(max-width: 768px) 100vw, 1200px"
-                    priority={banner.display_order === 0}
-                    loading={banner.display_order === 0 ? "eager" : "lazy"}
+                    // The first banner is the biggest thing on the first screen: load it before the rest.
+                    loading={i === 0 ? "eager" : "lazy"}
+                    fetchPriority={i === 0 ? "high" : "auto"}
                   />
                   {/* Subtle gradient overlay for readability if title exists */}
                   {banner.title && (

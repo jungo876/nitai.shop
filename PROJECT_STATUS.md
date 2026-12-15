@@ -3,7 +3,7 @@
 > Living document. Updated at every milestone. **If work is interrupted, the
 > "Where we are / next step" section tells you exactly where to resume.**
 
-Last updated: 2026-11-25 (evening) · Branch: `production-readiness` (local, not pushed)
+Last updated: 2026-12-15 · Branch: `production-readiness` (a push deploys to the live site)
 
 ---
 
@@ -25,6 +25,13 @@ tested, deployable website the business can take real orders on.
 **Owner now:** product listing (photos, box prices, competitive prices; hide samples), business address in Settings, Search Console sitemap. **Before reopening orders:** SMS/DLT (due), Razorpay live KYC, then set APP_ENV=production + live keys + OTP provider in Netlify and open the store.
 
 
+**2026-12-15 — speed and reliability:** public shop data and pages are cached near customers and cleared when an
+admin saves (`src/server/catalog-cache.ts`); home, store, products and brand pages arrive with the products already in
+them (`src/server/storefront.ts`); lists show "Try again" when a request fails (`src/lib/use-products.ts`); voice search
+works where the browser supports it. Route-by-route authorization review done: no problems found. Android app: branch
+`android-app`.
+**Changes made directly in the database** (not in the admin panel) can show a few minutes late.
+
 **Done:** database migrated + locked down; secure backend; storefront + admin rewired;
 browser E2E tests (28, mobile + desktop) with 2 mobile bugs fixed; policy pages + footer +
 404/error pages; security headers/CSP + production startup check + guards (no Razorpay
@@ -34,7 +41,7 @@ README, vercel.json cron, GitHub CI, `npm run sandbox`, `npm run admin:*`.
 Tests: 60 unit/API + 28 E2E passing, 0 lint errors, typecheck + build pass.
 Branch `production-readiness` is **local only** (not pushed).
 
-**Resume here:**
+**Earlier plan (completed):**
 6. Final production-readiness audit: route-by-route authorization review, banner link
    validation, health endpoint (optional), `npm audit`, review lint warnings, check
    README/DEPLOYMENT accuracy. Then **ask the owner** before pushing to GitHub (a push
@@ -86,7 +93,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started · ⏸ blocked on owner
 - ✅ Phase 3 — live DB backup + migrations; storage uploads with the secret key (`npm run storage:smoke`);
   Razorpay test mode verified via sandbox · ⏸ live payment check after deploy (owner)
 - 🔄 Phase 4 — ✅ CSP/security headers · ✅ rate limits · ✅ upload signature check · ✅ safe redirects ·
-  ✅ no PII/internal errors in responses · ✅ production config guard · ⬜ final authorization review
+  ✅ no PII/internal errors in responses · ✅ production config guard · ✅ final authorization review
 - ✅ Phase 5 — 60 unit/API tests, 28 Playwright tests, lint 0 errors, typecheck, build
 - 🔄 Phase 6 — ✅ product list in one query · ✅ error states · ⬜ health endpoint (optional)
 - ✅ Phase 7 — .env.example, README, docs/DEPLOYMENT.md, vercel.json, CI, .gitattributes · ⬜ final audit
@@ -113,8 +120,10 @@ Try the shop safely any time: `npm run sandbox` → http://localhost:3100 (admin
 
 ## 6. Known issues
 
-- The live site `www.nitai.shop` still runs the **old version** against the same (now
-  locked-down) database: browsing works, login/cart/old admin do not. Fixed by deploying.
+- Most products have no photo yet (31 of 38 on 2026-12-15).
+- The live site runs with `APP_ENV=staging`, so the admin "Dev Tools" page can still delete all orders. Setting
+  `APP_ENV=production` (with live payment keys and an SMS provider) turns that off: do it before taking real orders.
+- The server runs in the USA and the database in Mumbai: login, cart and checkout take about a second per step.
 - 25 lint warnings (no errors), mostly React hook dependency hints in older pages.
 - Vitest may fail to start from shells that report a lower-case drive letter (Windows); run
   from PowerShell/cmd.
@@ -132,5 +141,5 @@ npm run build
 
 ## 8. Deployment status
 
-Not deployed. Nothing from this branch has been pushed or deployed.
-Deployment requires the owner's explicit approval.
+Live on Netlify since 2026-12-10. Every push to `production-readiness` that changes the site deploys it (15 of the
+300 free credits per month each). Going live requires the owner's approval.
