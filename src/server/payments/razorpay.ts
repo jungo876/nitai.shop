@@ -76,6 +76,11 @@ export function fetchPayment(paymentId: string) {
   return call<RazorpayPayment>("GET", `/v1/payments/${encodeURIComponent(paymentId)}`);
 }
 
+/** Every payment attempt Razorpay has for one of our orders. */
+export async function listOrderPayments(orderId: string) {
+  return (await call<{ items: RazorpayPayment[] }>("GET", `/v1/orders/${encodeURIComponent(orderId)}/payments`)).items ?? [];
+}
+
 export function capturePayment(paymentId: string, amountPaise: number) {
   return call<RazorpayPayment>("POST", `/v1/payments/${encodeURIComponent(paymentId)}/capture`, { amount: amountPaise, currency: "INR" });
 }

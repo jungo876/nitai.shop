@@ -251,3 +251,93 @@ describe("checkout and payment verification", () => {
     expect(await body(res)).toMatchObject({ amount_paise: 13050, total: 130.5 });
   });
 });
+
+describe("money taken always means an order on our side", () => {
+  async function ready() {
+    const c = await seedCatalog(ctx.sql);
+    const u = await customer();
+    await add(u.cookie, { product_id: c.productId, variant_id: c.variantB, box_count: 2 });
+    return u;
+  }
+  const start = async (cookie: string) => body<{ order_id: string; razorpay_order_id: string; amount_paise: number }>(await checkout(cookie));
+  const myOrders = async (cookie: string) =>
+    (await body<{ orders: Array<{ id: string; payment_status: string }> }>(await orders.GET(makeReq("GET", "/api/orders", { cookie }), undefined))).orders;
+  const status = async (id: string) => (await ctx.sql`select order_status, payment_status, admin_notes from orders where id = ${id}`)[0];
+  const hook = async (paymentId: string) => {
+    const { raw, signature } = rzp.webhookBody("payment.captured", paymentId);
+    const { NextRequest } = await import("next/server");
+    return webhook.POST(new NextRequest("http://localhost:3000/api/payment/webhook", { method: "POST", body: raw, headers: { "content-type": "application/json", "x-razorpay-signature": signature } }), undefined);
+  };
+
+  it("a failed payment places no order, keeps the cart, and a retry works once", async () => {
+    const u = await ready();
+    const first = await start(u.cookie);
+    const failed = rzp.pay(first.razorpay_order_id, { status: "failed" });
+    expect((await confirm(u.cookie, failed)).status).toBe(402);
+    expect(await myOrders(u.cookie)).toHaveLength(0);
+    expect((await getCart(u.cookie)).items).toHaveLength(1);
+
+    const retry = await start(u.cookie);
+    expect((await confirm(u.cookie, rzp.pay(retry.razorpay_order_id))).status).toBe(200);
+    expect(await myOrders(u.cookie)).toHaveLength(1);
+    expect((await status(first.order_id)).order_status).toBe("cancelled");
+  });
+
+  it("double-tapping Pay leaves only one payable checkout", async () => {
+    const u = await ready();
+    const [a, b] = await Promise.all([checkout(u.cookie), checkout(u.cookie)]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    const open = await ctx.sql`select id from orders where user_id = ${u.user.id} and order_status = 'pending_payment'`;
+    expect(open).toHaveLength(1);
+  });
+
+  it("the browser and Razorpay confirming the same payment together make one order", async () => {
+    const u = await ready();
+    const o = await start(u.cookie);
+    const p = rzp.pay(o.razorpay_order_id);
+    const results = await Promise.all([confirm(u.cookie, p), hook(p.razorpay_payment_id), confirm(u.cookie, p)]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(await myOrders(u.cookie)).toHaveLength(1);
+  });
+
+  it("the same, for a payment that still has to be captured", async () => {
+    const u = await ready();
+    const o = await start(u.cookie);
+    const p = rzp.pay(o.razorpay_order_id, { status: "authorized" });
+    const results = await Promise.all([confirm(u.cookie, p), hook(p.razorpay_payment_id)]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect((await status(o.order_id)).payment_status).toBe("paid");
+  });
+
+  it("paying in two open tabs records both payments and flags one for a refund", async () => {
+    const u = await ready();
+    const tab1 = await start(u.cookie);
+    const tab2 = await start(u.cookie);
+    expect((await confirm(u.cookie, rzp.pay(tab2.razorpay_order_id))).status).toBe(200);
+    expect((await confirm(u.cookie, rzp.pay(tab1.razorpay_order_id))).status).toBe(200);
+    const s1 = await status(tab1.order_id);
+    expect(s1.payment_status).toBe("paid"); // the money is recorded, never lost
+    expect(s1.admin_notes ?? "").toMatch(/refund/i);
+  });
+
+  it("customer paid, closed the app, and no webhook arrived: the hourly job still finds the payment", async () => {
+    const u = await ready();
+    const o = await start(u.cookie);
+    rzp.pay(o.razorpay_order_id); // paid at Razorpay, but our server never heard about it
+    await ctx.sql`update orders set payment_expires_at = now() - interval '1 minute' where id = ${o.order_id}`;
+    await ordersLib.expirePendingOrders();
+    expect(await status(o.order_id)).toMatchObject({ order_status: "placed", payment_status: "paid" });
+    expect((await getCart(u.cookie)).items).toHaveLength(0);
+  });
+
+  it("a payment for a checkout that was already cancelled is still found and recorded", async () => {
+    const u = await ready();
+    const o = await start(u.cookie);
+    await ctx.sql`update orders set payment_expires_at = now() - interval '1 minute' where id = ${o.order_id}`;
+    await ordersLib.expirePendingOrders(); // nothing paid yet: cancelled
+    expect((await status(o.order_id)).order_status).toBe("cancelled");
+    rzp.pay(o.razorpay_order_id); // customer pays late, webhook lost
+    await ordersLib.expirePendingOrders();
+    expect(await status(o.order_id)).toMatchObject({ order_status: "placed", payment_status: "paid" });
+  });
+});

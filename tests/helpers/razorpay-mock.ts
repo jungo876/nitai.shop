@@ -36,11 +36,19 @@ export async function startRazorpayMock() {
         orders.set(o.id, o);
         return send(200, o);
       }
+      const ordPays = url.match(/^\/v1\/orders\/([^/]+)\/payments$/);
+      if (req.method === "GET" && ordPays) {
+        if (!orders.has(ordPays[1])) return send(400, { error: { code: "BAD_REQUEST_ERROR", description: "not found" } });
+        const items = [...payments.values()].filter((x) => x.order_id === ordPays[1]);
+        return send(200, { entity: "collection", count: items.length, items });
+      }
       const pay = url.match(/^\/v1\/payments\/([^/]+)(\/capture)?$/);
       if (pay) {
         const p = payments.get(decodeURIComponent(pay[1]));
         if (!p) return send(404, { error: { code: "BAD_REQUEST_ERROR", description: "not found" } });
         if (req.method === "POST" && pay[2]) {
+          // Like the real API: a payment can be captured only once.
+          if (p.status !== "authorized") return send(400, { error: { code: "BAD_REQUEST_ERROR", description: "This payment has already been captured" } });
           p.status = "captured";
           return send(200, p);
         }

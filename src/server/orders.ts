@@ -9,6 +9,7 @@ import {
   capturePayment,
   createRazorpayOrder,
   fetchPayment,
+  listOrderPayments,
   isValidCheckoutSignature,
   razorpayKeyId,
 } from "./payments/razorpay";
@@ -163,7 +164,7 @@ export interface ConfirmInput {
   signature?: string;
   /** When set, the order must belong to this user (browser flow). */
   userId?: string;
-  source: "checkout" | "webhook";
+  source: "checkout" | "webhook" | "reconcile";
 }
 
 export async function confirmPayment(input: ConfirmInput) {
@@ -193,7 +194,16 @@ export async function confirmPayment(input: ConfirmInput) {
     log.error("payment_mismatch", { orderId: order.id, expectedPaise, gotPaise: payment.amount, rzpOrder: payment.order_id });
     throw badRequest("Payment details do not match this order. Please contact support.");
   }
-  if (payment.status === "authorized") payment = await capturePayment(payment.id, expectedPaise);
+  if (payment.status === "authorized") {
+    try {
+      payment = await capturePayment(payment.id, expectedPaise);
+    } catch (err) {
+      // The browser and the webhook can capture at the same moment; the loser just reads the result.
+      const again = await fetchPayment(payment.id);
+      if (again.status !== "captured") throw err;
+      payment = again;
+    }
+  }
   if (payment.status !== "captured") {
     throw new HttpError(402, "Payment was not completed. You have not been charged for this order.", "payment_incomplete");
   }
@@ -216,6 +226,18 @@ export async function confirmPayment(input: ConfirmInput) {
         order_status = 'placed', paid_at = now(), cancelled_at = null, cancel_reason = null, admin_seen_at = null,
         razorpay_payment_id = ${payment.id}, razorpay_signature = ${input.signature ?? null}
       where id = ${order.id}`;
+    // Same customer, same amount, paid twice within 2 hours (e.g. two open tabs): keep both, flag for the owner.
+    const [twin] = await tx`
+      select o2.order_number from orders o2 join orders o1 on o1.id = ${order.id}
+      where o2.user_id = o1.user_id and o2.id <> o1.id and o2.total_amount = o1.total_amount
+        and o2.payment_status in ('paid', 'advance_paid') and o2.paid_at > now() - interval '2 hours'
+      limit 1`;
+    if (twin) {
+      await tx`update orders set admin_notes = coalesce(admin_notes || E'\n', '') ||
+                 ${`Possible duplicate of ${formatOrderNumber(twin.order_number)} (paid twice). Ask the customer; refund if not wanted.`}
+               where id = ${order.id}`;
+      log.warn("payment_possible_duplicate", { orderId: order.id });
+    }
     // Remove what was bought from the cart (anything added afterwards stays).
     await tx`
       delete from cart_items c using order_items oi
@@ -229,7 +251,37 @@ export async function confirmPayment(input: ConfirmInput) {
   return { order_id: order.id as string, order_number: formatOrderNumber(order.order_number), already: result.already };
 }
 
+/**
+ * Safety net for lost confirmations (customer closed the app and the webhook
+ * never arrived): asks Razorpay whether recent unfinished checkouts were paid,
+ * and records those orders. Runs before expiring, from the hourly job.
+ */
+export async function recoverUnrecordedPayments(): Promise<number> {
+  const rows = await db()`
+    select id, razorpay_order_id from orders
+    where razorpay_order_id is not null and payment_status not in ('paid', 'advance_paid')
+      and created_at > now() - interval '3 days'
+      and ((order_status = 'pending_payment' and payment_expires_at < now())
+           or (order_status = 'cancelled' and coalesce(cancel_reason, '') = any(${ABANDONED_REASONS}::text[])))
+    order by created_at
+    limit 50`;
+  let recovered = 0;
+  for (const r of rows) {
+    try {
+      const paid = (await listOrderPayments(r.razorpay_order_id)).find((p) => p.status === "captured" || p.status === "authorized");
+      if (!paid) continue;
+      await confirmPayment({ razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: paid.id, source: "reconcile" });
+      recovered++;
+      log.warn("payment_recovered_by_check", { orderId: r.id });
+    } catch (err) {
+      log.error("payment_check_failed", { orderId: r.id, err });
+    }
+  }
+  return recovered;
+}
+
 export async function expirePendingOrders(): Promise<number> {
+  await recoverUnrecordedPayments();
   const r = await db()`
     update orders set order_status = 'cancelled', payment_status = 'failed', cancelled_at = now(), cancel_reason = 'payment_timeout'
     where order_status = 'pending_payment' and payment_expires_at < now()`;
