@@ -48,6 +48,9 @@ export const otpVerifySchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code."),
 });
 
+/** Account deletion: the page sends this exact word, so a stray request cannot delete an account. */
+export const deleteAccountSchema = z.object({ confirm: z.literal("DELETE", { error: "Please confirm that you want to delete your account." }) });
+
 /** Admin PIN, asked after the phone code. */
 export const adminPinSchema = z.object({ pin: z.string().trim().regex(/^\d{6,12}$/, "Enter your PIN (6 to 12 digits).") });
 

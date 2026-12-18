@@ -1,6 +1,6 @@
 import "server-only";
 import { db, type Queryable } from "../db";
-import { sessionSecret } from "../env";
+import { env, sessionSecret } from "../env";
 import { hmacSha256Hex, randomNumericCode, safeEqualHex } from "../crypto";
 import { badRequest, HttpError, tooManyRequests } from "../http";
 import { log, maskPhone } from "../logger";
@@ -29,6 +29,17 @@ function codeHash(phone10: string, code: string) {
   return hmacSha256Hex(sessionSecret(), `${phone10}:${code}`);
 }
 
+/**
+ * The app-store review login (REVIEW_LOGIN), if it applies to this phone: the fixed code to use
+ * instead of a random one. Never for an admin, so it can never open the admin area.
+ */
+async function reviewCode(phone10: string): Promise<string | null> {
+  const [phone, code] = (env().REVIEW_LOGIN ?? "").split(":");
+  if (!code || phone !== phone10) return null;
+  const [u] = await db()`select is_admin from users where phone_number = ${phone10}`;
+  return u?.is_admin ? null : code;
+}
+
 export async function requestOtp(phone10: string, ip: string): Promise<{ resendAfterSeconds: number; expiresInSeconds: number }> {
   const sql = db();
   const [stats] = await sql`
@@ -49,7 +60,13 @@ export async function requestOtp(phone10: string, ip: string): Promise<{ resendA
   await sql`update otp_challenges set consumed_at = now() where phone_number = ${phone10} and consumed_at is null`;
 
   try {
-    if (provider.kind === "local") {
+    const review = await reviewCode(phone10);
+    if (review) {
+      await sql`
+        insert into otp_challenges (phone_number, code_hash, provider, expires_at, max_attempts, ip)
+        values (${phone10}, ${codeHash(phone10, review)}, 'review',
+                now() + make_interval(mins => ${OTP_RULES.CODE_TTL_MINUTES}), ${OTP_RULES.MAX_ATTEMPTS}, ${ip})`;
+    } else if (provider.kind === "local") {
       const code = randomNumericCode(OTP_RULES.CODE_LENGTH);
       await provider.deliver(phone10, code);
       await sql`

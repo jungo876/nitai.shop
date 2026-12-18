@@ -74,6 +74,11 @@ declare global {
   }
 }
 
+/** The NCK Agro Android app adds "NCKAgroApp/<version>" to its browser name. */
+function isAndroidApp(): boolean {
+  return typeof navigator !== "undefined" && /\bNCKAgroApp\//.test(navigator.userAgent);
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const { isLoggedIn, isLoading: authLoading, user } = useAuth();
@@ -91,8 +96,17 @@ export default function CheckoutPage() {
   const codPercent = data?.settings.cod_advance_percent ?? 10;
   const payNow = paymentMethod === "prepaid" ? subtotal : Math.round(subtotal * codPercent) / 100;
   const remaining = Math.round((subtotal - payNow) * 100) / 100;
-  const [payError, setPayError] = useState("");
+  // Back from a payment made inside the Android app that did not go through (see /api/payment/callback).
+  const [payError, setPayError] = useState(() =>
+    typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("payment_error") ?? "").slice(0, 300)
+  );
   const [confirming, setConfirming] = useState<CreatedPayment | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("payment_error")) return;
+    params.delete("payment_error");
+    window.history.replaceState(null, "", window.location.pathname + (params.size ? `?${params}` : ""));
+  }, []);
 
   // Auth guard
   useEffect(() => {
@@ -182,6 +196,11 @@ export default function CheckoutPage() {
       theme: { color: "#16a34a" },
       handler: (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => confirmOrder(created, response),
       modal: { ondismiss: () => setPaying(false), confirm_close: true },
+      // Inside the Android app: UPI apps open directly, and Razorpay brings the customer back to
+      // /api/payment/callback instead of using pop-up windows (unreliable in apps).
+      ...(isAndroidApp()
+        ? { webview_intent: true, redirect: true, callback_url: `${window.location.origin}/api/payment/callback` }
+        : {}),
     });
     rzp.on("payment.failed", (resp: { error?: { description?: string } }) => {
       setPayError(`Payment failed: ${resp.error?.description ?? "please try again"}. No money was taken for this attempt.`);

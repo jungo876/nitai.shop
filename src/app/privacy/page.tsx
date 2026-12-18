@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PolicyPage } from "@/components/PolicyPage";
 import { pageMetadata } from "@/lib/seo";
 
@@ -9,10 +10,11 @@ export const metadata = pageMetadata(
 
 export default function PrivacyPage() {
   return (
-    <PolicyPage title="Privacy Policy" updated="26 November 2026">
+    <PolicyPage title="Privacy Policy" updated="18 December 2026">
       <p>
-        This policy explains what personal information NCK Agro collects, why, and what you can do about it. We follow the
-        Digital Personal Data Protection Act, 2023.
+        This policy explains what personal information NCK Agro collects, why, and what you can do about it. It covers the
+        website www.nitai.shop and the NCK Agro Android app, which shows the same website. We follow the Digital Personal Data
+        Protection Act, 2023.
       </p>
 
       <h2>What we collect</h2>
@@ -50,6 +52,12 @@ export default function PrivacyPage() {
       </ul>
       <p>We never sell your personal information or share it for advertising.</p>
 
+      <h2>The Android app</h2>
+      <p>
+        The app shows our website and collects nothing extra: no location, contacts, photos or advertising ID. It only needs
+        internet access. Files you choose to download (such as an order list) are saved to your phone&apos;s Downloads folder.
+      </p>
+
       <h2>Cookies</h2>
       <p>
         We use one essential cookie to keep you logged in. We do not use advertising or third-party tracking cookies. Razorpay may
@@ -64,9 +72,11 @@ export default function PrivacyPage() {
 
       <h2>Your rights</h2>
       <p>
-        You can see and correct most of your details on your Account page. To get a copy of your data, correct something else,
-        withdraw consent or delete your account, contact us using the details below. We will reply within 30 days. Records we must
-        keep by law (such as invoices) cannot be deleted before the legal period ends.
+        You can see and correct most of your details on your Account page. You can{" "}
+        <Link href="/delete-account">delete your account</Link> yourself at any time from the Account page in the app or on the website
+        (Account → Delete my account), or ask us to do it. To get a copy of your data, correct something else or withdraw
+        consent, contact us using the details below. We will reply within 30 days. Records we must keep by law (such as
+        invoices) cannot be deleted before the legal period ends.
       </p>
 
       <h2>Security</h2>

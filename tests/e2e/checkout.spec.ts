@@ -45,6 +45,7 @@ test("new customer: login, profile, cart, prepaid payment", async ({ page, rzp }
   await expect(page.getByText("Fully paid").first()).toBeVisible();
   expect(rzp.lastOptions()?.amount).toBe(expected);
   expect(rzp.lastOptions()?.key).toBe(E2E.keyId);
+  expect(rzp.lastOptions()?.redirect).toBeUndefined(); // a normal browser keeps the usual payment window
 
   // Cart is empty afterwards, and the order is in My Orders
   const cart = await (await page.request.get("/api/cart")).json();
@@ -114,4 +115,54 @@ test("tampered payment signature is rejected", async ({ page }) => {
   expect(r.status()).toBe(400);
   const order = await (await page.request.get(`/api/orders/${created.order_id}`)).json();
   expect(order.order.payment_status).toBe("pending");
+});
+
+test.describe("inside the Android app", () => {
+  // The app adds this to its browser name (mobile/capacitor.config.json → appendUserAgent).
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UQ1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 NCKAgroApp/1.1" });
+
+  test("Razorpay runs in app mode and its redirect back places the order", async ({ page, rzp }) => {
+    await page.goto("/");
+    await apiLogin(page.request, newPhone());
+    await apiCompleteProfile(page.request);
+
+    await openProduct(page, "Targa Super Herbicide");
+    await page.getByRole("button", { name: /Buy Now/ }).click();
+    await expect(page).toHaveURL(/\/checkout/);
+    const payButton = page.getByRole("button", { name: /Securely/ });
+    await expect(payButton).toBeEnabled();
+
+    // A declined card comes back to checkout with the reason, and nothing was charged
+    await rzp.mode("fail");
+    await payButton.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Card declined (test). No money was taken" })).toBeVisible();
+    await expect(page).toHaveURL(/\/checkout$/); // the message is not left in the address
+
+    await page.getByRole("button", { name: /Securely/ }).click(); // pay mode is the default after a page load
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}\?placed=1/);
+    await expect(page.getByText("Thank you! Your order is placed.")).toBeVisible();
+    expect(rzp.lastOptions()).toMatchObject({ redirect: true, webview_intent: true, callback_url: `${E2E.baseURL}/api/payment/callback` });
+  });
+});
+
+test("a customer can delete their account from the Account page", async ({ page }) => {
+  await page.goto("/");
+  await apiLogin(page.request, newPhone());
+  await apiCompleteProfile(page.request);
+  await page.goto("/account");
+
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByRole("heading", { name: "Delete your account?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep my account" }).click(); // changing your mind works
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await page.getByRole("button", { name: "Yes, delete it" }).click();
+
+  await expect(page.getByRole("heading", { name: "Your account has been deleted" })).toBeVisible();
+  const me = await (await page.request.get("/api/auth/me")).json();
+  expect(me.user).toBeNull();
+
+  // The public page Google Play links to
+  await page.goto("/delete-account");
+  await expect(page.getByRole("heading", { level: 1, name: "Delete your NCK Agro account" })).toBeVisible();
+  await expect(page.getByText("What is kept, and for how long")).toBeVisible();
 });

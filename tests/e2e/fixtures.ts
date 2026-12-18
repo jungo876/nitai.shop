@@ -144,11 +144,12 @@ export async function newApiContext(ip = newIp()) {
 // ─── Fake Razorpay Checkout in the browser ────────────────────────────────
 
 type RzpMode = "pay" | "fail" | "dismiss";
+type RzpOptions = { key: string; amount: number; order_id: string; redirect?: boolean; callback_url?: string; webview_intent?: boolean };
 export interface FakeRazorpay {
   /** What the next "payment" does. */
   mode(m: RzpMode): Promise<void>;
   /** Options the page passed to `new Razorpay(...)` last time. */
-  lastOptions(): { key: string; amount: number; order_id: string } | null;
+  lastOptions(): RzpOptions | null;
 }
 
 const FAKE_CHECKOUT_JS = `
@@ -157,11 +158,26 @@ const FAKE_CHECKOUT_JS = `
   Razorpay.prototype.on = function (ev, fn) { this.handlers[ev] = fn; };
   Razorpay.prototype.open = function () {
     var self = this, mode = window.__e2eRzpMode || "pay";
-    window.__e2eRzpOpened({ key: self.opts.key, amount: self.opts.amount, order_id: self.opts.order_id });
+    window.__e2eRzpOpened({ key: self.opts.key, amount: self.opts.amount, order_id: self.opts.order_id,
+      redirect: self.opts.redirect, callback_url: self.opts.callback_url, webview_intent: self.opts.webview_intent });
+    // Like real Razorpay with redirect: true (used in the Android app): post a form to callback_url.
+    function postBack(fields) {
+      var f = document.createElement("form");
+      f.method = "POST"; f.action = self.opts.callback_url;
+      Object.keys(fields).forEach(function (k) {
+        var i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = fields[k]; f.appendChild(i);
+      });
+      document.body.appendChild(f); f.submit();
+    }
     setTimeout(function () {
       if (mode === "dismiss") { self.opts.modal && self.opts.modal.ondismiss && self.opts.modal.ondismiss(); return; }
-      if (mode === "fail") { self.handlers["payment.failed"] && self.handlers["payment.failed"]({ error: { description: "Card declined (test)" } }); return; }
-      window.__e2eRzpPay(self.opts.order_id).then(function (resp) { self.opts.handler(resp); });
+      if (mode === "fail") {
+        if (self.opts.redirect) { postBack({ "error[code]": "BAD_REQUEST_ERROR", "error[description]": "Card declined (test)" }); return; }
+        self.handlers["payment.failed"] && self.handlers["payment.failed"]({ error: { description: "Card declined (test)" } }); return;
+      }
+      window.__e2eRzpPay(self.opts.order_id).then(function (resp) {
+        if (self.opts.redirect) postBack(resp); else self.opts.handler(resp);
+      });
     }, 50);
   };
   window.Razorpay = Razorpay;
@@ -173,7 +189,7 @@ export const test = base.extend<{ rzp: FakeRazorpay }>({
     await provide({ "x-forwarded-for": newIp() });
   },
   rzp: async ({ page }, provide) => {
-    let last: { key: string; amount: number; order_id: string } | null = null;
+    let last: RzpOptions | null = null;
     await page.route("https://checkout.razorpay.com/v1/checkout.js", (route) =>
       route.fulfill({ status: 200, contentType: "application/javascript", body: FAKE_CHECKOUT_JS })
     );

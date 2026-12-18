@@ -31,12 +31,15 @@ export default function OrdersPage() {
   const { isLoggedIn, isLoading: authLoading, requireAuth } = useAuth();
   const [orders, setOrders] = useState<OrderRow[] | null>(null);
   const [error, setError] = useState("");
+  const [paymentPending, setPaymentPending] = useState(false);
 
   useEffect(() => {
     if (!isLoggedIn) return;
     let active = true;
     api<{ orders: OrderRow[] }>("/api/orders").then((r) => {
       if (!active) return;
+      // Sent here after an app payment whose confirmation had not finished yet.
+      setPaymentPending(new URLSearchParams(window.location.search).get("payment_pending") === "1");
       if (r.ok) setOrders(r.data?.orders ?? []);
       else setError(r.error ?? "Could not load your orders.");
     });
@@ -60,6 +63,12 @@ export default function OrdersPage() {
     <div className="min-h-screen bg-background pb-24">
       <div className="mx-auto max-w-3xl px-4 py-6">
         <h1 className="text-2xl font-bold text-foreground tracking-tight mb-6">My Orders</h1>
+        {paymentPending && (
+          <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+            We are still confirming your payment with the bank. If money was taken, your order will appear here within an hour.
+            Please do not pay again. Questions? Call or WhatsApp us.
+          </p>
+        )}
 
         {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 

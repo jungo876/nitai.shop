@@ -188,11 +188,12 @@ export interface ConfirmInput {
   signature?: string;
   /** When set, the order must belong to this user (browser flow). */
   userId?: string;
-  source: "checkout" | "webhook" | "reconcile";
+  /** checkout: the page's JS after paying; callback: Razorpay's redirect (Android app). Both carry a signature. */
+  source: "checkout" | "callback" | "webhook" | "reconcile";
 }
 
 export async function confirmPayment(input: ConfirmInput) {
-  if (input.source === "checkout") {
+  if (input.source === "checkout" || input.source === "callback") {
     if (!input.signature || !isValidCheckoutSignature(input.razorpayOrderId, input.razorpayPaymentId, input.signature)) {
       log.warn("payment_signature_invalid", { razorpayOrderId: input.razorpayOrderId });
       throw badRequest("Payment could not be verified.");

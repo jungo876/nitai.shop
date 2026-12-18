@@ -159,6 +159,13 @@ Razorpay Dashboard (**Live** mode) → Account & Settings → **Webhooks** → A
 
 The webhook confirms an order even if the customer closes the browser right after paying.
 
+**Android app:** inside the app, checkout runs with `redirect: true` and `webview_intent: true`, and Razorpay
+sends the customer back to `https://www.nitai.shop/api/payment/callback` (nothing to configure in the
+dashboard; the address is passed with each payment). The app is recognised by `NCKAgroApp/` in its browser name.
+
+**Google Play review:** set `REVIEW_LOGIN=<phone>:<code>` in Netlify (and redeploy) while Google reviews the app,
+so reviewers can log in without SMS; remove it afterwards. See `D:\nck-android\PLAY_STORE.md`.
+
 ---
 
 ## 6. Release

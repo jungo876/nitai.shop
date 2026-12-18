@@ -39,6 +39,13 @@ const schema = z.object({
   /** Secret PIN admins enter after the phone code (6–12 digits). Checked on use, so a typo closes only the admin area. */
   ADMIN_PIN: z.string().trim().optional(),
 
+  /**
+   * App-store review login, "<10-digit phone>:<6-digit code>". While set, that one number
+   * logs in with that fixed code and no SMS (reviewers cannot receive our SMS). Always an
+   * ordinary customer: never works for an admin number. Remove it after the review.
+   */
+  REVIEW_LOGIN: z.string().trim().regex(/^\d{10}:\d{6}$/, "must look like 9876543210:123456").optional(),
+
   RAZORPAY_KEY_ID: z.string().min(5).optional(),
   RAZORPAY_KEY_SECRET: z.string().min(5).optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().min(8).optional(),
@@ -166,5 +173,6 @@ export function productionConfigProblems(): { errors: string[]; warnings: string
     warnings.push("UPSTASH_REDIS_REST_URL/TOKEN not set — general API rate limiting is per server instance only");
   }
   if (!e.ADMIN_PIN) warnings.push("ADMIN_PIN not set — admins log in with the phone code alone");
+  if (e.REVIEW_LOGIN) warnings.push("REVIEW_LOGIN is set — one test number logs in with a fixed code; remove it after the app review");
   return { errors: problems, warnings };
 }

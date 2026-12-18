@@ -25,6 +25,13 @@ tested, deployable website the business can take real orders on.
 **Owner now:** product listing (photos, box prices, competitive prices; hide samples), business address in Settings, Google Business Profile. **Before reopening orders:** SMS/DLT (due), Razorpay live KYC, then set APP_ENV=production + live keys + OTP provider in Netlify and open the store.
 
 
+**2026-12-18 — Play Store readiness:** customers can delete their account (Account → Delete my account;
+public page `/delete-account`; orders are kept without the account for tax records; admins cannot delete themselves).
+Payments inside the Android app use Razorpay's app mode (UPI apps, redirect back to `/api/payment/callback`). Optional
+`REVIEW_LOGIN` for Google's reviewers. Privacy policy mentions the app and deletion. Android app 1.1, signed upload
+key and listing kit: `D:\nck-android\PLAY_STORE.md` (branch `android-app`, local).
+ADMIN_PIN set in Netlify on 2026-12-18 (value only in Netlify and in a file on the owner's computer).
+
 **2026-12-18 — payments, stock, backups (needs `npm run db:migrate` on the live database BEFORE publishing):**
 - A taken payment always becomes an order: safe capture, an hourly check with Razorpay for checkouts whose
   confirmation was lost (`recoverUnrecordedPayments` in `src/server/orders.ts`), and a note on likely duplicate

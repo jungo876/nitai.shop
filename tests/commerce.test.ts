@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startMigratedDb } from "./helpers/migrated-db";
-import { body, makeReq } from "./helpers/http";
+import { NextRequest } from "next/server";
+import { BASE, body, freshIp, makeReq } from "./helpers/http";
 import { login, setupOtpOutbox, testPhone } from "./helpers/auth";
 import { startRazorpayMock, useRazorpayMockEnv } from "./helpers/razorpay-mock";
 import { COMPLETE_PROFILE, seedCatalog } from "./helpers/seed";
@@ -339,6 +340,126 @@ describe("money taken always means an order on our side", () => {
     rzp.pay(o.razorpay_order_id); // customer pays late, webhook lost
     await ordersLib.expirePendingOrders();
     expect(await status(o.order_id)).toMatchObject({ order_status: "placed", payment_status: "paid" });
+  });
+});
+
+describe("payments inside the Android app (Razorpay sends the customer back to /api/payment/callback)", () => {
+  // Razorpay posts an ordinary form from its own site, so there is no session cookie and the Origin is razorpay.com.
+  const callback = async (fields: Record<string, string>) => {
+    const route = await import("@/app/api/payment/callback/route");
+    const req = new NextRequest(`${BASE}/api/payment/callback`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://api.razorpay.com", "x-forwarded-for": freshIp() },
+      body: new URLSearchParams(fields).toString(),
+    });
+    const res = await route.POST(req, undefined);
+    return { status: res.status, location: res.headers.get("location") ?? "" };
+  };
+  async function started() {
+    const c = await seedCatalog(ctx.sql);
+    const u = await customer();
+    expect((await add(u.cookie, { product_id: c.productId, variant_id: c.variantA, box_count: 1 })).status).toBe(201);
+    return body<{ order_id: string; razorpay_order_id: string }>(await checkout(u.cookie));
+  }
+
+  it("a paid order is confirmed and the customer lands on the order page", async () => {
+    const o = await started();
+    const r = await callback(rzp.pay(o.razorpay_order_id));
+    expect(r.status).toBe(303);
+    expect(r.location).toBe(`${BASE}/orders/${o.order_id}?placed=1`);
+    const [row] = await ctx.sql`select payment_status, order_status from orders where id = ${o.order_id}`;
+    expect(row).toEqual({ payment_status: "paid", order_status: "placed" });
+    // Razorpay retrying the same form, or the webhook arriving too, does not make a second order
+    expect((await callback(rzp.pay(o.razorpay_order_id))).location).toContain(`/orders/`);
+    expect((await ctx.sql`select count(*)::int as n from orders where razorpay_order_id = ${o.razorpay_order_id}`)[0].n).toBe(1);
+  });
+
+  it("a failed payment goes back to checkout with Razorpay's reason", async () => {
+    await started();
+    const r = await callback({ "error[code]": "BAD_REQUEST_ERROR", "error[description]": "Payment was cancelled by the user" });
+    expect(r.status).toBe(303);
+    const url = new URL(r.location);
+    expect(url.pathname).toBe("/checkout");
+    expect(url.searchParams.get("payment_error")).toBe("Payment was cancelled by the user. No money was taken for this attempt.");
+  });
+
+  it("a forged form (wrong signature) confirms nothing", async () => {
+    const o = await started();
+    const real = rzp.pay(o.razorpay_order_id);
+    const r = await callback({ ...real, razorpay_signature: "0".repeat(64) });
+    expect(new URL(r.location).pathname).toBe("/orders");
+    const [row] = await ctx.sql`select payment_status from orders where id = ${o.order_id}`;
+    expect(row.payment_status).not.toBe("paid");
+  });
+
+  it("a payment the bank did not complete says so and takes no money", async () => {
+    const o = await started();
+    const r = await callback(rzp.pay(o.razorpay_order_id, { status: "failed" }));
+    const url = new URL(r.location);
+    expect(url.pathname).toBe("/checkout");
+    expect(url.searchParams.get("payment_error")).toMatch(/not completed/i);
+  });
+
+  it("opening the address directly just shows My Orders", async () => {
+    const route = await import("@/app/api/payment/callback/route");
+    const res = await route.GET(new NextRequest(`${BASE}/api/payment/callback`), undefined);
+    expect(res.headers.get("location")).toBe(`${BASE}/orders`);
+  });
+});
+
+describe("deleting an account (Google Play rule)", () => {
+  const del = async (cookie: string, b: object = { confirm: "DELETE" }) => {
+    const route = await import("@/app/api/account/delete/route");
+    return route.POST(makeReq("POST", "/api/account/delete", { body: b, cookie }), undefined);
+  };
+
+  it("deletes the person's details, keeps placed orders for tax records, and logs them out", async () => {
+    const c = await seedCatalog(ctx.sql);
+    const u = await customer();
+    expect((await add(u.cookie, { product_id: c.productId, variant_id: c.variantA, box_count: 1 })).status).toBe(201);
+    const paid = await body<{ order_id: string; razorpay_order_id: string }>(await checkout(u.cookie));
+    expect((await confirm(u.cookie, rzp.pay(paid.razorpay_order_id))).status).toBe(200);
+    expect((await add(u.cookie, { product_id: c.productId, variant_id: c.variantB, box_count: 1 })).status).toBe(201);
+    const open = await body<{ order_id: string }>(await checkout(u.cookie)); // unpaid checkout
+
+    expect((await del(u.cookie, {})).status).toBe(400); // needs the confirmation word
+    const res = await del(u.cookie);
+    expect(res.status).toBe(200);
+    expect((await body<{ orders_kept: number }>(res)).orders_kept).toBe(1);
+
+    const id = u.user.id;
+    for (const t of ["users", "business_profiles", "addresses", "cart_items", "sessions"]) {
+      const col = t === "users" ? "id" : "user_id";
+      expect((await ctx.sql.unsafe(`select count(*)::int as n from ${t} where ${col} = $1`, [id]))[0].n, t).toBe(0);
+    }
+    const [kept] = await ctx.sql`select user_id, order_status, customer_snapshot from orders where id = ${paid.order_id}`;
+    expect(kept.user_id).toBeNull();
+    expect(kept.order_status).toBe("placed");
+    expect(kept.customer_snapshot).toMatchObject({ shop_name: COMPLETE_PROFILE.shop_name });
+    const [cancelled] = await ctx.sql`select order_status, cancel_reason from orders where id = ${open.order_id}`;
+    expect(cancelled).toEqual({ order_status: "cancelled", cancel_reason: "account_deleted" });
+    // the old login no longer works
+    const me = await import("@/app/api/auth/me/route");
+    expect((await body<{ user: unknown }>(await me.GET(makeReq("GET", "/api/auth/me", { cookie: u.cookie }), undefined))).user).toBeNull();
+    expect((await getCart(u.cookie)).items ?? []).toEqual([]);
+  });
+
+  it("an admin account cannot be deleted this way (the owner can never lock themselves out)", async () => {
+    const phone = testPhone();
+    await ctx.sql`insert into users (phone_number, is_admin) values (${phone}, true)`;
+    const admin = await login(outbox, phone);
+    const res = await del(admin.cookie);
+    expect(res.status).toBe(409);
+    expect((await ctx.sql`select count(*)::int as n from users where phone_number = ${phone}`)[0].n).toBe(1);
+  });
+
+  it("needs a login, and another website cannot trigger it", async () => {
+    expect((await del("")).status).toBe(401);
+    const u = await customer(false);
+    const route = await import("@/app/api/account/delete/route");
+    const cross = await route.POST(makeReq("POST", "/api/account/delete", { body: { confirm: "DELETE" }, cookie: u.cookie, origin: "https://evil.example" }), undefined);
+    expect(cross.status).toBe(403);
+    expect((await ctx.sql`select count(*)::int as n from users where id = ${u.user.id}`)[0].n).toBe(1);
   });
 });
 

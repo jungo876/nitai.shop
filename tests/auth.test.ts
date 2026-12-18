@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startMigratedDb } from "./helpers/migrated-db";
 import { body, cookieFrom, freshIp, makeReq } from "./helpers/http";
 import { login, setupOtpOutbox, testPhone } from "./helpers/auth";
+import { resetEnvCache } from "@/server/env";
 
 let ctx: Awaited<ReturnType<typeof startMigratedDb>>;
 let outbox: ReturnType<typeof setupOtpOutbox>;
@@ -26,6 +27,54 @@ const send = (phone: string, ip = freshIp()) =>
   otpRequest.POST(makeReq("POST", "/api/auth/otp/request", { body: { phone_number: phone }, ip }), undefined);
 const verify = (phone: string, code: string, ip = freshIp()) =>
   otpVerify.POST(makeReq("POST", "/api/auth/otp/verify", { body: { phone_number: phone, code }, ip }), undefined);
+
+describe("app-store review login (REVIEW_LOGIN)", () => {
+  const withReview = async (value: string | undefined, fn: () => Promise<void>) => {
+    if (value === undefined) delete process.env.REVIEW_LOGIN;
+    else process.env.REVIEW_LOGIN = value;
+    resetEnvCache();
+    try {
+      await fn();
+    } finally {
+      delete process.env.REVIEW_LOGIN;
+      resetEnvCache();
+    }
+  };
+
+  it("lets that one number in with the fixed code, without sending any code", async () => {
+    const phone = testPhone();
+    await withReview(`${phone}:482913`, async () => {
+      expect((await send(phone)).status).toBe(200);
+      expect(outbox.lastCode(phone)).toBeNull(); // nothing was sent
+      expect((await verify(phone, "111111")).status).toBe(400); // other codes still fail
+      const ok = await verify(phone, "482913");
+      expect(ok.status).toBeLessThan(300); // 201 = new account created
+      expect(cookieFrom(ok, "nck_sid")).toBeTruthy();
+      // every other number still gets a random code as usual
+      const other = testPhone();
+      expect((await send(other)).status).toBe(200);
+      expect(outbox.lastCode(other)).toMatch(/^\d{6}$/);
+    });
+  });
+
+  it("never works for an admin number", async () => {
+    const phone = testPhone();
+    await ctx.sql`insert into users (phone_number, is_admin) values (${phone}, true)`;
+    await withReview(`${phone}:482913`, async () => {
+      expect((await send(phone)).status).toBe(200);
+      expect(outbox.lastCode(phone)).toMatch(/^\d{6}$/); // a normal random code instead
+      expect((await verify(phone, "482913")).status).toBe(400);
+    });
+  });
+
+  it("is off when the setting is removed", async () => {
+    const phone = testPhone();
+    await withReview(undefined, async () => {
+      expect((await send(phone)).status).toBe(200);
+      expect((await verify(phone, "482913")).status).toBe(400);
+    });
+  });
+});
 
 describe("OTP login", () => {
   it("rejects invalid phone numbers", async () => {

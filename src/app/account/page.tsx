@@ -1,27 +1,43 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { POLICY_LINKS } from "@/lib/policies";
+import { api } from "@/lib/api-client";
 
 export default function AccountPage() {
   const router = useRouter();
   const { user, isLoggedIn, isLoading: authLoading, requireAuth, logout } = useAuth();
   const { count: wishlistCount } = useWishlist();
+  const [deleted, setDeleted] = useState(false);
   
   // The logged-in user's full profile (business + address) comes from the auth context.
   const profile = user;
   const profileLoading = false;
 
   useEffect(() => {
-    if (!authLoading && !isLoggedIn) {
+    if (!authLoading && !isLoggedIn && !deleted) {
       requireAuth({ type: "account", returnUrl: "/account" });
       router.replace("/");
     }
-  }, [authLoading, isLoggedIn, router, requireAuth]);
+  }, [authLoading, isLoggedIn, router, requireAuth, deleted]);
+
+  if (deleted) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="mx-auto max-w-lg px-4 py-16 text-center">
+          <h1 className="text-2xl font-bold text-foreground mb-3">Your account has been deleted</h1>
+          <p className="text-sm text-muted mb-8">Thank you for shopping with NCK Agro. You can make a new account at any time.</p>
+          <Link href="/" className="inline-flex rounded-xl bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-primary-hover">
+            Go to home page
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (authLoading || (isLoggedIn && profileLoading)) {
     return (
@@ -274,8 +290,79 @@ export default function AccountPage() {
           >
             Log out
           </button>
+
+          <DeleteAccount
+            onDeleted={async () => {
+              setDeleted(true);
+              await logout();
+            }}
+          />
         </div>
       </div>
     </div>
+  );
+}
+
+/** Google Play requires a way to delete the account inside the app. Two steps, so it is never done by one stray tap. */
+function DeleteAccount({ onDeleted }: { onDeleted: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="w-full py-3 text-center text-sm font-medium text-muted underline underline-offset-2 hover:text-red-700"
+      >
+        Delete my account
+      </button>
+    );
+  }
+  return (
+    <section aria-labelledby="delete-account-title" className="rounded-2xl border-2 border-red-200 bg-red-50 p-5 text-sm text-red-950">
+      <h2 id="delete-account-title" className="text-base font-bold mb-2">Delete your account?</h2>
+      <ul className="list-disc pl-5 space-y-1 mb-3">
+        <li>Your login, name, shop and GST details, address, cart and wishlist are deleted now. This cannot be undone.</li>
+        <li>Orders you already placed are kept for our tax records (the law requires it), without a link to any account.</li>
+        <li>Orders on the way will still be delivered.</li>
+      </ul>
+      <p className="mb-4">
+        More details: <Link href="/delete-account" className="font-semibold underline">how account deletion works</Link>.
+      </p>
+      {error && <p role="alert" className="mb-3 font-semibold text-red-700">{error}</p>}
+      <div className="flex gap-3">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setOpen(false);
+            setError("");
+          }}
+          className="flex-1 rounded-xl border border-card-border bg-card-bg px-4 py-3 font-semibold text-foreground"
+        >
+          Keep my account
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError("");
+            const r = await api("/api/account/delete", { method: "POST", body: { confirm: "DELETE" } });
+            if (r.ok) {
+              await onDeleted();
+              return;
+            }
+            setError(r.error ?? "Could not delete the account. Please try again.");
+            setBusy(false);
+          }}
+          className="flex-1 rounded-xl bg-red-700 px-4 py-3 font-bold text-white hover:bg-red-800 disabled:opacity-60"
+        >
+          {busy ? "Deleting…" : "Yes, delete it"}
+        </button>
+      </div>
+    </section>
   );
 }

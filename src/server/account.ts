@@ -1,5 +1,7 @@
 import "server-only";
 import { db } from "./db";
+import { conflict, notFound } from "./http";
+import { log } from "./logger";
 import type { SessionUser } from "./auth/session";
 import type { SetupInput } from "@/lib/validations/account";
 
@@ -52,4 +54,33 @@ export async function saveProfile(userId: string, input: SetupInput) {
         address_line = excluded.address_line, landmark = excluded.landmark, city = excluded.city,
         state = excluded.state, pincode = excluded.pincode, is_default = true`;
   });
+}
+
+/**
+ * Deletes a customer's account (Google Play requires this in the app, see /delete-account).
+ *
+ * Deleted at once: the login, name, WhatsApp number, shop/business details, GST/PAN,
+ * delivery address, cart, wishlist, saved logins and login codes (the database removes
+ * the linked rows with the user).
+ * Kept: placed orders, because tax law requires billing records. They keep the name,
+ * shop and address that were on the order, but are no longer linked to an account.
+ * Unpaid checkouts are cancelled, which also frees any boxes they were holding.
+ */
+export async function deleteAccount(userId: string): Promise<{ orders_kept: number }> {
+  const result = await db().begin(async (tx) => {
+    const [u] = await tx`select id, phone_number, is_admin from users where id = ${userId} for update`;
+    if (!u) throw notFound("Account not found.");
+    if (u.is_admin) {
+      throw conflict("This is an admin account. Remove its admin access first (Admin → Customers), then delete it.", "admin_account");
+    }
+    await tx`
+      update orders set order_status = 'cancelled', payment_status = 'failed', cancelled_at = now(), cancel_reason = 'account_deleted'
+      where user_id = ${userId} and order_status = 'pending_payment'`;
+    const [{ kept }] = await tx`select count(*)::int as kept from orders where user_id = ${userId} and order_status <> 'cancelled'`;
+    await tx`delete from otp_challenges where phone_number = ${u.phone_number}`;
+    await tx`delete from users where id = ${userId}`;
+    return { orders_kept: kept as number };
+  });
+  log.info("account_deleted", { ordersKept: result.orders_kept });
+  return result;
 }
