@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { isSoldOut } from "@/lib/stock";
 import Image from "next/image";
 import Link from "next/link";
 import type { ProductWithVariants } from "@/lib/types";
@@ -12,6 +13,8 @@ import { categoryKeyMap } from "@/lib/translations";
 interface ProductCardProps {
   product: ProductWithVariants;
   index?: number;
+  /** Load the photo at once (for cards on the first screen) instead of when scrolled to. */
+  eager?: boolean;
 }
 
 function getCategoryColor(category: string): string {
@@ -28,7 +31,7 @@ function getCategoryColor(category: string): string {
   return colors[category] || "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400";
 }
 
-export default function ProductCard({ product, index = 0 }: ProductCardProps) {
+export default function ProductCard({ product, index = 0, eager = false }: ProductCardProps) {
   const staggerClass = `stagger-${Math.min((index % 6) + 1, 6)}`;
   const { t } = useLanguage();
   const { isLoggedIn, requireAuth } = useAuth();
@@ -107,14 +110,15 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
       {/* Clickable product link */}
       <Link href={`/products/${product.id}`} className="flex flex-col flex-1">
         {/* Image */}
-        <div className="relative h-[140px] sm:h-[160px] w-full overflow-hidden bg-surface">
+        <div className="relative h-[140px] sm:h-[160px] w-full overflow-hidden bg-white">
           {product.image_url ? (
             <Image
               src={product.image_url}
               alt={product.name}
               fill
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
+              className={`object-contain p-2 mix-blend-multiply transition-transform duration-500 group-hover:scale-105 ${(product.status && product.status !== 'active') || isSoldOut(product) ? 'grayscale opacity-70' : ''}`}
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              loading={eager ? "eager" : "lazy"}
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
@@ -123,8 +127,18 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
               </svg>
             </div>
           )}
-          {/* Category Badge */}
-          <div className="absolute top-2 left-2">
+          {/* Badges */}
+          <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
+            {isSoldOut(product) && (
+              <span className="inline-flex items-center rounded bg-red-600/90 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur-sm shadow-sm">
+                OUT OF STOCK
+              </span>
+            )}
+            {product.status === 'coming_soon' && (
+              <span className="inline-flex items-center rounded bg-yellow-500/90 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur-sm shadow-sm">
+                COMING SOON
+              </span>
+            )}
             <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${getCategoryColor(product.category)}`}>
               {translatedCategory}
             </span>
@@ -133,9 +147,9 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
 
         {/* Content */}
         <div className="flex flex-1 flex-col p-3">
-          <h3 className="text-sm font-semibold text-foreground leading-snug line-clamp-2 mb-1 group-hover:text-primary transition-colors">
+          <h2 className="text-sm font-semibold text-foreground leading-snug line-clamp-2 mb-1 group-hover:text-primary transition-colors">
             {product.name}
-          </h3>
+          </h2>
 
           {defaultVariant && (
             <span className="text-[11px] font-medium text-muted mb-1.5">
