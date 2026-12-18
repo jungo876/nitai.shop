@@ -163,7 +163,7 @@ export default function CartPage() {
                   </p>
                   {item.available === false && (
                     <p className="mt-1.5 inline-flex rounded-md bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-400">
-                      {item.unavailable_reason ?? "Unavailable"} — please remove
+                      {item.unavailable_reason ?? "Unavailable"}{item.unavailable_reason?.includes("please") ? "" : " — please remove"}
                     </p>
                   )}
 
@@ -236,7 +236,7 @@ export default function CartPage() {
           {actionError && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{actionError}</p>}
           {has_unavailable && (
             <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:bg-red-900/20 dark:text-red-400">
-              Some items are no longer available. Remove them to continue.
+              Some items are not available as they are. Change or remove the ones marked in red to continue.
             </p>
           )}
           <div className="space-y-2 mb-4">

@@ -4,6 +4,8 @@ import { badRequest, notFound } from "../http";
 import type { z } from "zod";
 import type { adminUpdateOrderSchema } from "@/lib/validations/order";
 import { formatOrderNumber } from "@/lib/order-status";
+import { returnStock, takeStock } from "../orders";
+import { catalogChanged } from "../catalog-cache";
 
 export interface AdminOrderFilters {
   status?: string; // order_status or special filters
@@ -91,30 +93,42 @@ export async function getAdminOrderCounts() {
 }
 
 export async function updateAdminOrder(input: z.infer<typeof adminUpdateOrderSchema>) {
-  const sql = db();
-  const [current] = await sql`select id, order_status, payment_status, payment_method from orders where id = ${input.order_id}`;
-  if (!current) throw notFound("Order not found.");
-  if (current.order_status === "pending_payment") throw badRequest("This order has not been paid yet and cannot be changed.");
-  if (input.payment_status === "advance_paid" && current.payment_method === "prepaid") {
-    throw badRequest("A prepaid order cannot be marked as advance paid.");
-  }
+  let stockChanged = false;
+  const result = await db().begin(async (sql) => {
+    const [current] = await sql`select id, order_status, payment_status, payment_method from orders where id = ${input.order_id} for update`;
+    if (!current) throw notFound("Order not found.");
+    if (current.order_status === "pending_payment") throw badRequest("This order has not been paid yet and cannot be changed.");
+    if (input.payment_status === "advance_paid" && current.payment_method === "prepaid") {
+      throw badRequest("A prepaid order cannot be marked as advance paid.");
+    }
 
-  const updates: Record<string, unknown> = {};
-  if (input.order_status) updates.order_status = input.order_status;
-  if (input.payment_status) updates.payment_status = input.payment_status;
-  if (input.remaining_payment_method !== undefined) updates.remaining_payment_method = input.remaining_payment_method;
-  if (input.admin_notes !== undefined) updates.admin_notes = input.admin_notes;
+    const updates: Record<string, unknown> = {};
+    if (input.order_status) updates.order_status = input.order_status;
+    if (input.payment_status) updates.payment_status = input.payment_status;
+    if (input.remaining_payment_method !== undefined) updates.remaining_payment_method = input.remaining_payment_method;
+    if (input.admin_notes !== undefined) updates.admin_notes = input.admin_notes;
 
-  const [row] = await sql`
-    update orders set ${sql(updates)},
-      cancelled_at = case when ${input.order_status ?? null}::text = 'cancelled' then coalesce(cancelled_at, now())
-                          when ${input.order_status ?? null}::text is not null then null else cancelled_at end,
-      cancel_reason = case when ${input.order_status ?? null}::text = 'cancelled' then coalesce(cancel_reason, 'admin')
-                           when ${input.order_status ?? null}::text is not null then null else cancel_reason end,
-      admin_seen_at = coalesce(admin_seen_at, now())
-    where id = ${input.order_id}
-    returning id, order_status, payment_status, remaining_payment_method, admin_notes`;
-  return { before: current, after: row };
+    const [row] = await sql`
+      update orders set ${sql(updates)},
+        cancelled_at = case when ${input.order_status ?? null}::text = 'cancelled' then coalesce(cancelled_at, now())
+                            when ${input.order_status ?? null}::text is not null then null else cancelled_at end,
+        cancel_reason = case when ${input.order_status ?? null}::text = 'cancelled' then coalesce(cancel_reason, 'admin')
+                             when ${input.order_status ?? null}::text is not null then null else cancel_reason end,
+        admin_seen_at = coalesce(admin_seen_at, now())
+      where id = ${input.order_id}
+      returning id, order_status, payment_status, remaining_payment_method, admin_notes`;
+
+    // Cancelling gives the boxes back to stock; bringing a paid order back takes them again.
+    if (row.order_status === "cancelled" && current.order_status !== "cancelled") {
+      stockChanged = await returnStock(sql, row.id);
+    } else if (current.order_status === "cancelled" && row.order_status !== "cancelled" &&
+               (row.payment_status === "paid" || row.payment_status === "advance_paid")) {
+      stockChanged = await takeStock(sql, row.id);
+    }
+    return { before: current, after: row };
+  });
+  if (stockChanged) catalogChanged();
+  return result;
 }
 
 export async function markOrdersSeen(ids: string[] | "all") {

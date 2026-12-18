@@ -26,10 +26,11 @@ async function syncVariants(tx: Tx, productId: string, variants: ProductInput["v
     if (v.id && existingIds.has(v.id)) {
       variantId = v.id;
       await tx`update product_variants set label = ${v.label}, unit_price = ${v.unit_price}, units_per_box = ${v.units_per_box}
+               ${v.stock_boxes === undefined ? tx`` : tx`, stock_boxes = ${v.stock_boxes}`}
                where id = ${variantId}`;
     } else {
-      const [row] = await tx`insert into product_variants (product_id, label, unit_price, units_per_box)
-                             values (${productId}, ${v.label}, ${v.unit_price}, ${v.units_per_box}) returning id`;
+      const [row] = await tx`insert into product_variants (product_id, label, unit_price, units_per_box, stock_boxes)
+                             values (${productId}, ${v.label}, ${v.unit_price}, ${v.units_per_box}, ${v.stock_boxes ?? null}) returning id`;
       variantId = row.id;
     }
     await syncTiers(tx, variantId, v.bulk_prices);

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getProduct } from "@/server/catalog";
 import type { ProductWithVariants } from "@/lib/types";
 import { SHARE_IMAGE, SITE_NAME, jsonLd, metaDescription, productTitle, siteUrl } from "@/lib/seo";
+import { isSoldOut } from "@/lib/stock";
 import { ProductDetails } from "./ProductDetails";
 
 // Rendered on the server on first visit, then cached for 5 minutes (admin edits
@@ -68,7 +69,7 @@ export default async function ProductPage({ params }: Props) {
   const url = `${siteUrl()}/products/${p.id}`;
   const range = priceRange(p);
   const availability =
-    p.status === "active" ? "https://schema.org/InStock" : p.status === "coming_soon" ? "https://schema.org/PreOrder" : "https://schema.org/OutOfStock";
+    p.status === "active" && !isSoldOut(p) ? "https://schema.org/InStock" : p.status === "active" ? "https://schema.org/OutOfStock" : p.status === "coming_soon" ? "https://schema.org/PreOrder" : "https://schema.org/OutOfStock";
 
   // Structured data so search results can show price, availability and brand.
   const product = {

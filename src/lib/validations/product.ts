@@ -30,6 +30,8 @@ export const variantSchema = z
     label: z.string().trim().min(1, "Pack size label is required.").max(50),
     unit_price: money("Unit price"),
     units_per_box: z.number().int("Units per box must be a whole number.").min(1, "Units per box must be at least 1.").max(100000),
+    /** Boxes in stock; null = not tracked (no limit). Left out = keep the current value. */
+    stock_boxes: z.number().int("Stock must be a whole number of boxes.").min(0, "Stock cannot be below 0.").max(1_000_000).nullable().optional(),
     bulk_prices: z.array(bulkTierSchema).max(20).optional().default([]),
   })
   .refine((v) => new Set(v.bulk_prices.map((b) => b.box_count)).size === v.bulk_prices.length, {

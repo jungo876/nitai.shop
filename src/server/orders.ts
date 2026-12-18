@@ -1,9 +1,10 @@
 import "server-only";
-import { db } from "./db";
+import { db, type Tx } from "./db";
 import { badRequest, conflict, forbidden, HttpError, notFound } from "./http";
 import { log } from "./logger";
 import { getCartLines, summarise } from "./cart";
 import { getStoreSettings } from "./settings";
+import { catalogChanged } from "./catalog-cache";
 import type { SessionUser } from "./auth/session";
 import {
   capturePayment,
@@ -108,6 +109,29 @@ export async function createPendingOrder(user: SessionUser, method: PaymentMetho
     await tx`
       update orders set order_status = 'cancelled', payment_status = 'failed', cancelled_at = now(), cancel_reason = 'superseded'
       where user_id = ${user.id} and order_status = 'pending_payment'`;
+    // Stock check under a lock, so ten customers cannot all take the last three boxes.
+    const need = new Map<string, { boxes: number; name: string }>();
+    for (const l of lines) {
+      const n = need.get(l.variant_id) ?? { boxes: 0, name: `${l.product_name} (${l.variant_label})` };
+      n.boxes += l.box_count * l.quantity;
+      need.set(l.variant_id, n);
+    }
+    const locked = await tx`
+      select id, stock_boxes from product_variants where id = any(${[...need.keys()]}::uuid[]) order by id for update`;
+    for (const v of locked) {
+      if (v.stock_boxes === null) continue;
+      const [{ left }] = await tx`select public.available_boxes(${v.id}) as left`;
+      const n = need.get(v.id)!;
+      if (n.boxes > Number(left)) {
+        throw new HttpError(
+          409,
+          Number(left) === 0 ? `${n.name} has just sold out. Please remove it from your cart.` : `Only ${left} boxes of ${n.name} are left. Please change your cart.`,
+          "out_of_stock",
+          { redirect: "/cart" }
+        );
+      }
+    }
+
     const [o] = await tx`
       insert into orders (user_id, total_amount, advance_amount, remaining_amount, payment_status, order_status,
                           payment_method, remaining_payment_method, customer_snapshot, shipping_address, payment_expires_at)
@@ -208,6 +232,7 @@ export async function confirmPayment(input: ConfirmInput) {
     throw new HttpError(402, "Payment was not completed. You have not been charged for this order.", "payment_incomplete");
   }
 
+  let stockChanged = false;
   const result = await sql.begin(async (tx) => {
     const [o] = await tx`select payment_status, order_status, cancel_reason from orders where id = ${order.id} for update`;
     if (o.payment_status === "paid" || o.payment_status === "advance_paid") return { already: true };
@@ -226,6 +251,7 @@ export async function confirmPayment(input: ConfirmInput) {
         order_status = 'placed', paid_at = now(), cancelled_at = null, cancel_reason = null, admin_seen_at = null,
         razorpay_payment_id = ${payment.id}, razorpay_signature = ${input.signature ?? null}
       where id = ${order.id}`;
+    stockChanged = await takeStock(tx, order.id);
     // Same customer, same amount, paid twice within 2 hours (e.g. two open tabs): keep both, flag for the owner.
     const [twin] = await tx`
       select o2.order_number from orders o2 join orders o1 on o1.id = ${order.id}
@@ -247,8 +273,53 @@ export async function confirmPayment(input: ConfirmInput) {
     return { already: false };
   });
 
+  if (stockChanged) catalogChanged();
   log.info("payment_confirmed", { orderId: order.id, source: input.source, method: order.payment_method, already: result.already });
   return { order_id: order.id as string, order_number: formatOrderNumber(order.order_number), already: result.already };
+}
+
+/**
+ * Subtracts a paid order's boxes from tracked stock (only lines that have not already
+ * taken theirs, so calling it twice is safe). If too few boxes are left, stock stops
+ * at 0 and the order is flagged for the owner. Returns true when stock changed.
+ */
+export async function takeStock(tx: Tx, orderId: string): Promise<boolean> {
+  const items = await tx`
+    select variant_id, sum(box_count)::int as boxes, min(product_name) as name, min(variant_label) as label
+    from order_items where order_id = ${orderId} and variant_id is not null and not stock_taken
+    group by variant_id order by variant_id`;
+  const short: string[] = [];
+  let changed = false;
+  for (const it of items) {
+    const [v] = await tx`select stock_boxes from product_variants where id = ${it.variant_id} for update`;
+    if (!v || v.stock_boxes === null) continue;
+    changed = true;
+    if (v.stock_boxes < it.boxes) short.push(`${it.name} (${it.label}): ${it.boxes} ordered, ${v.stock_boxes} in stock`);
+    await tx`update product_variants set stock_boxes = greatest(stock_boxes - ${it.boxes}, 0) where id = ${it.variant_id}`;
+    await tx`update order_items set stock_taken = true where order_id = ${orderId} and variant_id = ${it.variant_id}`;
+  }
+  if (short.length) {
+    await tx`update orders set admin_notes = coalesce(admin_notes || E'\n', '') ||
+               ${`Not enough stock: ${short.join("; ")}. Restock or refund.`} where id = ${orderId}`;
+    log.warn("stock_short_on_payment", { orderId });
+  }
+  return changed;
+}
+
+/** Puts back the boxes a cancelled order took (only those it really took). Returns true when stock changed. */
+export async function returnStock(tx: Tx, orderId: string): Promise<boolean> {
+  const items = await tx`
+    select variant_id, sum(box_count)::int as boxes
+    from order_items where order_id = ${orderId} and variant_id is not null and stock_taken
+    group by variant_id order by variant_id`;
+  let changed = false;
+  for (const it of items) {
+    const r = await tx`update product_variants set stock_boxes = stock_boxes + ${it.boxes}
+                       where id = ${it.variant_id} and stock_boxes is not null`;
+    if (r.count) changed = true;
+  }
+  if (items.length) await tx`update order_items set stock_taken = false where order_id = ${orderId}`;
+  return changed;
 }
 
 /**

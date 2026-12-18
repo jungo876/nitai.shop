@@ -14,6 +14,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:status": "node scripts/migrate.mjs --status",
     "db:backup": "node scripts/db-backup.mjs",
+    "db:restore": "node scripts/db-restore.mjs",
     "test:e2e": "next build && playwright test",
     "test:e2e:only": "playwright test",
     "storage:smoke": "node scripts/storage-smoke.mjs",

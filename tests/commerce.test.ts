@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startMigratedDb } from "./helpers/migrated-db";
 import { body, makeReq } from "./helpers/http";
-import { login, setupOtpOutbox } from "./helpers/auth";
+import { login, setupOtpOutbox, testPhone } from "./helpers/auth";
 import { startRazorpayMock, useRazorpayMockEnv } from "./helpers/razorpay-mock";
 import { COMPLETE_PROFILE, seedCatalog } from "./helpers/seed";
 
@@ -339,5 +339,150 @@ describe("money taken always means an order on our side", () => {
     rzp.pay(o.razorpay_order_id); // customer pays late, webhook lost
     await ordersLib.expirePendingOrders();
     expect(await status(o.order_id)).toMatchObject({ order_status: "placed", payment_status: "paid" });
+  });
+});
+
+describe("stock limits", () => {
+  async function tracked(stock: number) {
+    const c = await seedCatalog(ctx.sql);
+    await ctx.sql`update product_variants set stock_boxes = ${stock} where id = ${c.variantB}`;
+    return c;
+  }
+  const buyer = async (c: { productId: string; variantB: string }, boxes = 1) => {
+    const u = await customer();
+    expect((await add(u.cookie, { product_id: c.productId, variant_id: c.variantB, box_count: boxes })).status).toBe(201);
+    return u;
+  };
+  const stockOf = async (id: string) => (await ctx.sql`select stock_boxes, public.available_boxes(${id}) as available from product_variants where id = ${id}`)[0];
+
+  it("3 boxes, 10 customers checking out at the same time: only 3 can pay", async () => {
+    const c = await tracked(3);
+    const buyers = [];
+    for (let i = 0; i < 10; i++) buyers.push(await buyer(c));
+    const results = await Promise.all(buyers.map((u) => checkout(u.cookie)));
+    const ok = results.filter((r) => r.status === 201);
+    expect(ok).toHaveLength(3);
+    for (const r of results.filter((r) => r.status !== 201)) {
+      expect(r.status).toBe(409);
+      expect((await body(r)).code).toBe("out_of_stock");
+    }
+    expect(await stockOf(c.variantB)).toEqual({ stock_boxes: 3, available: 0 }); // held, not yet sold
+  });
+
+  it("paying subtracts stock; at 0 the product shows as sold out", async () => {
+    const c = await tracked(2);
+    const u = await buyer(c, 2);
+    const o = await body<{ razorpay_order_id: string }>(await checkout(u.cookie));
+    expect((await confirm(u.cookie, rzp.pay(o.razorpay_order_id))).status).toBe(200);
+    expect(await stockOf(c.variantB)).toEqual({ stock_boxes: 0, available: 0 });
+    const p = (await body<{ product_variants: Array<{ id: string; available_boxes: number | null }> }>(
+      await productById.GET(makeReq("GET", `/api/products/${c.productId}`), { params: Promise.resolve({ id: c.productId }) })
+    )).product_variants.find((v) => v.id === c.variantB);
+    expect(p?.available_boxes).toBe(0);
+    const late = await customer();
+    expect((await add(late.cookie, { product_id: c.productId, variant_id: c.variantB, box_count: 1 })).status).toBe(409);
+  });
+
+  it("an unpaid checkout gives its boxes back after 30 minutes", async () => {
+    const c = await tracked(1);
+    const a = await buyer(c);
+    const held = await body<{ order_id: string }>(await checkout(a.cookie));
+    const b = await buyer(c).catch(() => null);
+    expect(b).toBeNull(); // nothing left to add while held
+    await ctx.sql`update orders set payment_expires_at = now() - interval '1 minute' where id = ${held.order_id}`;
+    expect((await stockOf(c.variantB)).available).toBe(1);
+    await buyer(c); // can buy again
+  });
+
+  it("cannot add more boxes than are left, across several cart lines", async () => {
+    const c = await tracked(4);
+    const u = await buyer(c, 3);
+    const more = await add(u.cookie, { product_id: c.productId, variant_id: c.variantB, box_count: 3 }); // 2 × 3 = 6 boxes
+    expect(more.status).toBe(409);
+    expect((await body(more)).error).toMatch(/Only 4 boxes/);
+  });
+
+  it("stock lowered while in the cart: the cart says so and checkout waits", async () => {
+    const c = await tracked(5);
+    const u = await buyer(c, 3);
+    await ctx.sql`update product_variants set stock_boxes = 2 where id = ${c.variantB}`;
+    const line = (await getCart(u.cookie)).items[0];
+    expect(line).toMatchObject({ available: false, unavailable_reason: expect.stringMatching(/Only 2 boxes left/) });
+    expect((await checkout(u.cookie)).status).toBe(409);
+  });
+
+  it("a customer's own unfinished checkout does not block them", async () => {
+    const c = await tracked(1);
+    const u = await buyer(c);
+    await checkout(u.cookie); // went to Razorpay, came back
+    expect((await getCart(u.cookie)).items[0].available).toBe(true);
+    expect((await checkout(u.cookie)).status).toBe(201); // replaces the first attempt
+  });
+
+  it("a late payment after the boxes were sold is kept, stock never goes below 0, and the owner is told", async () => {
+    const c = await tracked(1);
+    const a = await buyer(c);
+    const first = await body<{ order_id: string; razorpay_order_id: string }>(await checkout(a.cookie));
+    await ctx.sql`update orders set payment_expires_at = now() - interval '1 minute' where id = ${first.order_id}`;
+    const b = await buyer(c);
+    const second = await body<{ razorpay_order_id: string }>(await checkout(b.cookie));
+    expect((await confirm(b.cookie, rzp.pay(second.razorpay_order_id))).status).toBe(200);
+    expect((await confirm(a.cookie, rzp.pay(first.razorpay_order_id))).status).toBe(200); // a paid late
+    expect((await stockOf(c.variantB)).stock_boxes).toBe(0);
+    const [o] = await ctx.sql`select order_status, payment_status, admin_notes from orders where id = ${first.order_id}`;
+    expect(o).toMatchObject({ order_status: "placed", payment_status: "paid" });
+    expect(o.admin_notes).toMatch(/Not enough stock/);
+  });
+
+  it("raising the quantity in the cart past the stock is refused; lowering always works", async () => {
+    const c = await tracked(3);
+    const u = await buyer(c, 2);
+    const line = (await getCart(u.cookie)).items[0] as { id: string };
+    const patch = (quantity: number) => cart.PATCH(makeReq("PATCH", "/api/cart", { body: { item_id: line.id, quantity }, cookie: u.cookie }), undefined);
+    const up = await patch(2); // 2 × 2 = 4 boxes, only 3
+    expect(up.status).toBe(409);
+    expect((await body(up)).error).toMatch(/Only 3 boxes/);
+    // stock drops below what is in the cart: the customer can still lower it to fix the cart
+    await ctx.sql`update product_variants set stock_boxes = 1 where id = ${c.variantB}`;
+    expect((await getCart(u.cookie)).items[0]).toMatchObject({ available: false, unavailable_reason: expect.stringMatching(/please reduce or remove/) });
+    await ctx.sql`update product_variants set stock_boxes = 2 where id = ${c.variantB}`;
+    expect((await patch(1)).status).toBe(200);
+    expect((await getCart(u.cookie)).items[0].available).toBe(true);
+  });
+
+  it("admin cancels a paid order: its boxes go back; bringing it back takes them again; old orders give back nothing", async () => {
+    const c = await tracked(5);
+    const u = await buyer(c, 2);
+    const o = await body<{ order_id: string; razorpay_order_id: string }>(await checkout(u.cookie));
+    expect((await confirm(u.cookie, rzp.pay(o.razorpay_order_id))).status).toBe(200);
+    expect((await stockOf(c.variantB)).stock_boxes).toBe(3);
+
+    const adminPhone = testPhone();
+    await ctx.sql`insert into users (phone_number, is_admin) values (${adminPhone}, true)`;
+    const admin = await login(outbox, adminPhone);
+    const orders = await import("@/app/api/admin/orders/route");
+    const setStatus = (order_status: string) =>
+      orders.PATCH(makeReq("PATCH", "/api/admin/orders", { body: { order_id: o.order_id, order_status }, cookie: admin.cookie }), undefined);
+
+    expect((await setStatus("cancelled")).status).toBe(200);
+    expect((await stockOf(c.variantB)).stock_boxes).toBe(5);
+    expect((await setStatus("cancelled")).status).toBe(200); // cancelling twice gives back nothing extra
+    expect((await stockOf(c.variantB)).stock_boxes).toBe(5);
+    expect((await setStatus("confirmed")).status).toBe(200);
+    expect((await stockOf(c.variantB)).stock_boxes).toBe(3);
+    expect((await setStatus("shipped")).status).toBe(200); // other status changes leave stock alone
+    expect((await stockOf(c.variantB)).stock_boxes).toBe(3);
+
+    // an order paid before stock was tracked: cancelling it must not invent boxes
+    await ctx.sql`update order_items set stock_taken = false where order_id = ${o.order_id}`;
+    expect((await setStatus("cancelled")).status).toBe(200);
+    expect((await stockOf(c.variantB)).stock_boxes).toBe(3);
+  });
+
+  it("pack sizes without a stock number sell without a limit, as before", async () => {
+    const c = await seedCatalog(ctx.sql);
+    const u = await customer();
+    expect((await add(u.cookie, { product_id: c.productId, variant_id: c.variantB, box_count: 500 })).status).toBe(201);
+    expect((await checkout(u.cookie)).status).toBe(201);
   });
 });

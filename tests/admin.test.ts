@@ -122,6 +122,41 @@ describe("admin order management", () => {
     expect((await body<{ daily: unknown[] }>(a)).daily.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("saving a product without touching stock keeps the stock; the dashboard warns about low and sold-out stock", async () => {
+    const c = await seedCatalog(ctx.sql);
+    await ctx.sql`update product_variants set stock_boxes = case when id = ${c.variantA} then 4 else 0 end where product_id = ${c.productId}`;
+    const route = await import("@/app/api/products/[id]/route");
+    const save = (variants: object[]) =>
+      route.PUT(makeReq("PUT", `/api/products/${c.productId}`, {
+        body: { name: "Knockdown 1L", category: "Insecticide", status: "active", variants },
+        cookie: admin.cookie,
+      }), ctxFor(c.productId));
+    // a customer bought 1 box while the admin had the form open: the form does not send stock, so 3 stays
+    await ctx.sql`update product_variants set stock_boxes = 3 where id = ${c.variantA}`;
+    expect((await save([
+      { id: c.variantA, label: "1 L", unit_price: 510, units_per_box: 10 },
+      { id: c.variantB, label: "500 ml", unit_price: 260, units_per_box: 20 },
+    ])).status).toBe(200);
+    const rows = await ctx.sql`select id, unit_price, stock_boxes from product_variants where product_id = ${c.productId}`;
+    expect(rows.find((r) => r.id === c.variantA)?.stock_boxes).toBe(3);
+    expect(Number(rows.find((r) => r.id === c.variantA)?.unit_price)).toBe(510);
+    expect(rows.find((r) => r.id === c.variantB)?.stock_boxes).toBe(0);
+
+    const stats = await body<{ attention_products: Array<{ id: string; issue: string }> }>(
+      await (await import("@/app/api/admin/stats/route")).GET(makeReq("GET", "/api/admin/stats", { cookie: admin.cookie }), undefined)
+    );
+    expect(stats.attention_products.find((p) => p.id === c.productId)?.issue).toBe("Sold out: 500 ml");
+
+    // the admin types new numbers: 0 -> 12 boxes, and clearing the box turns the limit off
+    expect((await save([
+      { id: c.variantA, label: "1 L", unit_price: 510, units_per_box: 10, stock_boxes: null },
+      { id: c.variantB, label: "500 ml", unit_price: 260, units_per_box: 20, stock_boxes: 12 },
+    ])).status).toBe(200);
+    const after = await ctx.sql`select id, stock_boxes from product_variants where product_id = ${c.productId}`;
+    expect(after.find((r) => r.id === c.variantA)?.stock_boxes).toBeNull();
+    expect(after.find((r) => r.id === c.variantB)?.stock_boxes).toBe(12);
+  });
+
   it("settings changes apply to checkout (e.g. COD advance %)", async () => {
     const route = await import("@/app/api/admin/settings/route");
     const res = await route.PUT(makeReq("PUT", "/api/admin/settings", {

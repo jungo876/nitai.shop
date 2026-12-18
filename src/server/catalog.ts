@@ -41,6 +41,7 @@ export async function listProducts(f: ProductFilters = {}, sql: Queryable = db()
              select jsonb_agg(jsonb_build_object(
                       'id', v.id, 'product_id', v.product_id, 'label', v.label,
                       'unit_price', v.unit_price, 'units_per_box', v.units_per_box, 'created_at', v.created_at,
+                      'stock_boxes', v.stock_boxes, 'available_boxes', public.available_boxes(v.id),
                       'bulk_prices', coalesce((
                          select jsonb_agg(jsonb_build_object(
                                   'id', b.id, 'variant_id', b.variant_id, 'box_count', b.box_count,

@@ -55,7 +55,7 @@ The database already has all migrations applied (2026-11-25). To check:
 
 ```bash
 npm run db:status          # should list 3 migrations as "applied" and say "Database is up to date."
-npm run db:backup          # saves a full copy to backups/ (do this before every release)
+npm run db:backup          # saves all data + product photos to backups/ (do this before every release)
 ```
 
 **Connection string:** Supabase → *Connect* → **Transaction pooler** (port **6543**).
@@ -199,8 +199,20 @@ From your computer you can also run `npm run storage:smoke` (image upload check)
   captured payment in Razorpay with no confirmed order, refund it from the Razorpay dashboard.
 - **Store must stop taking orders** (stock issue, holiday): Admin → Settings → Store status
   **Closed** with a message. Browsing still works.
-- **Database restore** (last resort): backups made with `npm run db:backup` are in
-  `backups/`. Ask a developer before restoring — it overwrites newer orders.
+- **Database restore** (last resort — it replaces everything newer than the backup):
+  ```bash
+  npm run db:restore -- --from=backups/<timestamp>            # dry run: shows the row counts, changes nothing
+  npm run db:restore -- --from=backups/<timestamp> --yes      # restore (one transaction; any error = no change)
+  npm run db:restore -- --from=backups/<timestamp> --yes --images   # also re-upload the saved photos
+  ```
+  It refuses a database without tables (run `npm run db:migrate` there first), saves the
+  current data to `backups/<time>-before-restore` before touching anything, inserts parents
+  before children and moves counters (order numbers) past the restored rows. Practise on a
+  spare database with `--url=postgres://...`.
+- **Migrations are additive only** (new columns/tables/functions, never drops or renames), so
+  the previous deploy keeps working with the newer database and "Publish deploy" rollback is
+  always safe. Order for a release with a migration: `db:backup` → `db:migrate` → publish.
+  Never publish code that needs a migration before running it.
 
 Every error shown to a customer has a reference id; search for it in the function logs.
 Useful log messages: `unhandled_error`, `payment_signature_invalid`,
@@ -210,8 +222,10 @@ Useful log messages: `unhandled_error`, `payment_signature_invalid`,
 
 ## 8. Routine
 
-- **Weekly:** `npm run db:backup` (Supabase Free has no automatic backups) and check
-  Netlify credits (Team → Usage & billing).
+- **Weekly:** `npm run db:backup` (Supabase Free has no automatic backups; photos are saved
+  too, `--no-images` skips them) and copy `backups/` off the computer (Drive, pen drive).
+  Check Netlify credits (Team → Usage & billing).
+- Weekly: Admin home → **Needs attention** lists sold-out and low-stock pack sizes.
 - Weekly: Admin → Orders → check nothing is stuck in "Payment pending".
 - Keep the policy pages up to date when your delivery or refund rules change
   (`src/app/*-policy/page.tsx`, `src/app/terms`, `src/app/privacy`).

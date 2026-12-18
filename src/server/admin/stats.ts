@@ -33,10 +33,15 @@ export async function dashboardStats() {
     select id, name, status,
            case when status = 'out_of_stock' then 'Out of stock'
                 when not exists (select 1 from product_variants v where v.product_id = p.id) then 'No pack size / price'
+                when exists (select 1 from product_variants v where v.product_id = p.id and v.stock_boxes = 0)
+                  then 'Sold out: ' || (select string_agg(v.label, ', ' order by v.label) from product_variants v where v.product_id = p.id and v.stock_boxes = 0)
+                when exists (select 1 from product_variants v where v.product_id = p.id and v.stock_boxes between 1 and 5)
+                  then 'Low stock: ' || (select string_agg(v.label || ' (' || v.stock_boxes || ' boxes)', ', ' order by v.label) from product_variants v where v.product_id = p.id and v.stock_boxes between 1 and 5)
                 when image_url = '' then 'No image' end as issue
     from products p
     where status = 'out_of_stock'
-       or (status = 'active' and (image_url = '' or not exists (select 1 from product_variants v where v.product_id = p.id)))
+       or (status = 'active' and (image_url = '' or not exists (select 1 from product_variants v where v.product_id = p.id)
+                                  or exists (select 1 from product_variants v where v.product_id = p.id and v.stock_boxes <= 5)))
     order by name limit 10`;
   return { kpis: { ...k, ...p, ...c }, recent_orders: recent, attention_products: attention };
 }

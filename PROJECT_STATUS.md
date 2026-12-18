@@ -25,6 +25,21 @@ tested, deployable website the business can take real orders on.
 **Owner now:** product listing (photos, box prices, competitive prices; hide samples), business address in Settings, Google Business Profile. **Before reopening orders:** SMS/DLT (due), Razorpay live KYC, then set APP_ENV=production + live keys + OTP provider in Netlify and open the store.
 
 
+**2026-12-18 — payments, stock, backups (needs `npm run db:migrate` on the live database BEFORE publishing):**
+- A taken payment always becomes an order: safe capture, an hourly check with Razorpay for checkouts whose
+  confirmation was lost (`recoverUnrecordedPayments` in `src/server/orders.ts`), and a note on likely duplicate
+  payments (same customer, same amount, within 2 hours) so the owner can refund.
+- Stock per pack size (`product_variants.stock_boxes`, NULL = no limit; migration `20261218000001_stock.sql`):
+  checkouts hold boxes for the 30-minute payment window (`public.available_boxes()`), checkout locks the pack sizes
+  so two customers cannot buy the last box, payment subtracts (`takeStock`), an admin cancel gives the boxes back
+  (`returnStock`, only lines with `order_items.stock_taken`), sold out shows at 0, the admin home lists sold-out and
+  low (≤5) pack sizes. Admin saves send stock only when it was changed, so a sale made while the form is open is kept.
+- `npm run db:restore` (dry run unless `--yes`; safety backup first; one transaction) and photo backups in
+  `npm run db:backup` (`images/` + `manifest.json`). Tested in `tests/backup-restore.test.ts`.
+- Known limits: refunds are done by hand in the Razorpay dashboard; without the Razorpay webhook a lost confirmation
+  is picked up by the hourly job (up to about 1.5 hours); general request limits are kept per server instance
+  (no Upstash Redis set), while login-code limits are in the database and hold everywhere.
+
 **2026-12-15 — search (SEO):** every public page has its own canonical address, title and description (`src/lib/seo.ts`); business details are in the HTML of home and contact; new `/faq` page; `/products` sends its list and heading in the first HTML. Search Console: sitemap submitted 2026-12-10, read 2026-12-14 (57 pages), pages are showing in Google.
 
 **2026-12-16 — admin PIN:** with `ADMIN_PIN` (6-12 digits) set in Netlify, admins enter it after the phone code (`src/server/auth/admin-pin.ts`); 5 wrong tries lock it for an hour. Not set = phone code only. Changing it needs a new deploy. Also: green site icon, larger footer links, darker text, no dark-mode colours.

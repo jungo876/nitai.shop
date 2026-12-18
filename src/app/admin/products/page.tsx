@@ -9,10 +9,12 @@ import { useAuth } from "@/context/AuthContext";
 // `id` is kept for rows that already exist so edits update them in place
 // (customers' cart items stay valid); new rows have no id.
 interface BulkRow { id?: string; box_count: string; price_per_unit: string; tag: string; }
-interface VariantRow { id?: string; label: string; unit_price: string; units_per_box: string; bulk_prices: BulkRow[]; }
+// stockLoaded is the stock shown when the form opened: stock is sent only when the admin changes it,
+// so a sale made while the form is open is not undone by saving.
+interface VariantRow { id?: string; label: string; unit_price: string; units_per_box: string; stock: string; stockLoaded?: string; bulk_prices: BulkRow[]; }
 
 const emptyBulk = (): BulkRow => ({ box_count: "", price_per_unit: "", tag: "" });
-const emptyVariant = (): VariantRow => ({ label: "", unit_price: "", units_per_box: "1", bulk_prices: [emptyBulk()] });
+const emptyVariant = (): VariantRow => ({ label: "", unit_price: "", units_per_box: "1", stock: "", bulk_prices: [emptyBulk()] });
 
 export default function AdminPage() {
   const { user, isLoggedIn, isLoading: authLoadContext, logout } = useAuth();
@@ -132,7 +134,7 @@ export default function AdminPage() {
     if (fileRef.current) fileRef.current.value = "";
     if (p.product_variants?.length) {
       setVariants(p.product_variants.map(v => ({
-        id: v.id, label: v.label, unit_price: String(v.unit_price), units_per_box: String(v.units_per_box),
+        id: v.id, label: v.label, unit_price: String(v.unit_price), units_per_box: String(v.units_per_box), stock: v.stock_boxes == null ? "" : String(v.stock_boxes), stockLoaded: v.stock_boxes == null ? "" : String(v.stock_boxes),
         bulk_prices: v.bulk_prices?.length
           ? v.bulk_prices.map(b => ({ id: b.id, box_count: String(b.box_count), price_per_unit: String(b.price_per_unit), tag: b.tag || "" }))
           : [emptyBulk()],
@@ -182,7 +184,7 @@ export default function AdminPage() {
         imgUrl = (await ur.json()).url;
       }
       const varData = variants.filter(v => v.label && v.unit_price).map(v => ({
-        id: v.id ?? null, label: v.label, unit_price: parseFloat(v.unit_price) || 0, units_per_box: parseInt(v.units_per_box) || 1,
+        id: v.id ?? null, label: v.label, unit_price: parseFloat(v.unit_price) || 0, units_per_box: parseInt(v.units_per_box) || 1, ...(v.id && v.stock.trim() === (v.stockLoaded ?? "").trim() ? {} : { stock_boxes: v.stock.trim() === "" ? null : Math.max(0, parseInt(v.stock) || 0) }),
         bulk_prices: v.bulk_prices.filter(b => b.box_count && b.price_per_unit).map(b => ({
           id: b.id ?? null, box_count: parseInt(b.box_count), price_per_unit: parseFloat(b.price_per_unit), tag: b.tag || null,
         })),
@@ -405,10 +407,11 @@ export default function AdminPage() {
                       )}
                     </div>
                     {/* Variant fields */}
-                    <div className="grid grid-cols-3 gap-2 mb-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
                       <input type="text" value={v.label} onChange={e => updateVariant(vi, "label", e.target.value)} placeholder="Label (1 LTR)" className={sic} />
                       <input type="number" step="0.01" value={v.unit_price} onChange={e => updateVariant(vi, "unit_price", e.target.value)} placeholder="Unit Price (₹)" className={sic} />
                       <input type="number" value={v.units_per_box} onChange={e => updateVariant(vi, "units_per_box", e.target.value)} placeholder="Units/Box" className={sic} />
+                      <input type="number" min="0" value={v.stock} onChange={e => updateVariant(vi, "stock", e.target.value)} placeholder="Stock (boxes)" aria-label="Stock in boxes (leave empty for no limit)" title="Boxes in stock. Leave empty for no limit." className={sic} />
                     </div>
                     {/* Bulk prices for this variant */}
                     <div className="ml-2 border-l-2 border-card-border pl-3">
@@ -481,7 +484,7 @@ export default function AdminPage() {
                       {p.companies && <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded font-medium">{p.companies.name}</span>}
                       {p.product_variants?.map(v => (
                         <span key={v.id} className="bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium">
-                          {v.label} · ₹{v.unit_price}
+                          {v.label} · ₹{v.unit_price}{v.stock_boxes != null && ` · ${v.stock_boxes} box${v.stock_boxes === 1 ? "" : "es"}`}
                         </span>
                       ))}
                     </div>

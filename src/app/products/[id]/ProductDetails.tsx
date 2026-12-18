@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { isSoldOut, stockNote } from "@/lib/stock";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -212,7 +213,7 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
           )}
           {/* Badges */}
           <div className="absolute top-4 left-4 flex flex-col gap-2 items-start">
-            {product.status === 'out_of_stock' && (
+            {isSoldOut(product) && (
               <span className="inline-flex items-center rounded bg-red-600/90 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm shadow-md">
                 OUT OF STOCK
               </span>
@@ -262,7 +263,7 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
         <div className="mb-6">
           <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mb-2 flex items-center gap-3 flex-wrap">
             {product.name}
-            {product.status === 'out_of_stock' && (
+            {isSoldOut(product) && (
               <span className="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border border-red-200 dark:border-red-800">
                 🔴 Out of Stock
               </span>
@@ -305,6 +306,7 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
                   }`}
                 >
                   {v.label}
+                  {v.available_boxes === 0 && <span className="ml-1 text-xs font-normal">(sold out)</span>}
                 </button>
               ))}
             </div>
@@ -321,6 +323,10 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
               {variants[0].label}
             </span>
           </div>
+        )}
+
+        {stockNote(activeVariant?.available_boxes) && (
+          <p className="-mt-3 mb-5 text-sm font-semibold text-red-700">{stockNote(activeVariant?.available_boxes)}</p>
         )}
 
         {/* Price Section */}
@@ -392,7 +398,7 @@ export function ProductDetails({ id, initialProduct = null }: { id: string; init
         )}
 
         {/* Add to Cart / Buy Now Buttons */}
-        {product.status === 'out_of_stock' ? (
+        {isSoldOut(product) || activeVariant?.available_boxes === 0 ? (
           <div className="flex gap-3 mb-8">
             <button disabled className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-surface border-2 border-card-border px-4 py-4 text-base font-bold text-muted cursor-not-allowed">
               Currently Unavailable

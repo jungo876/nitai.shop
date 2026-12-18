@@ -25,6 +25,10 @@ export interface ProductVariant {
   unit_price: number;
   units_per_box: number;
   created_at: string;
+  /** Boxes in stock; null = not tracked. */
+  stock_boxes?: number | null;
+  /** Boxes customers can still buy (stock minus unfinished checkouts); null = no limit. */
+  available_boxes?: number | null;
 }
 
 export interface BulkPrice {
